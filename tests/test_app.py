@@ -16,7 +16,7 @@ def _run(at):
 
 def test_empty_state_and_example():
     at = _run(AppTest.from_file(APP))
-    next(b for b in at.button if b.label.startswith("Probar con un ejemplo")).click()
+    next(b for b in at.button if b.label.startswith("Cargar ejemplo")).click()
     _run(at)
     assert at.session_state["inst"].instance_id.startswith("gen-v1-core-n20")
 
@@ -37,7 +37,15 @@ def test_generate_and_all_views(structure, n):
     # rollout
     next(b for b in at.button if b.label == "Ejecutar rollout").click()
     _run(at)
-    assert at.session_state["rollout"].K >= 1
+    sol, recs = at.session_state["rollout"]
+    assert sol.K >= 1
+    # botones de limpiar
+    next(b for b in at.button if b.label == "Borrar resultado").click()
+    _run(at)
+    assert "rollout" not in at.session_state
+    next(b for b in at.button if b.label == "Limpiar instancia").click()
+    _run(at)
+    assert "inst" not in at.session_state
 
 
 def test_extended_layer():
