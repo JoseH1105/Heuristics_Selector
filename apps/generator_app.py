@@ -81,7 +81,14 @@ UI_LINE, UI_SURFACE, UI_SUBTLE = "rgba(100,116,139,.22)", "rgba(148,163,184,.10)
 
 CSS = f"""
 <style>
-.block-container {{padding-top: 1.4rem; padding-bottom: 3rem; max-width: 1440px;}}
+.block-container {{padding-top: 3.2rem; padding-bottom: 3rem; max-width: 1440px;}}
+/* Cabecera fija: el identificador y las etiquetas quedan visibles al bajar, justo bajo la barra de
+   Streamlit (3.75rem). Se fija el contenedor del elemento, que es hijo directo del bloque principal. */
+div[data-testid="stElementContainer"]:has(.hero),
+div.element-container:has(.hero) {{position: sticky; top: 3.75rem; z-index: 50;}}
+.hero {{background: #F8FAFC; padding: .55rem 0 .15rem; border-bottom: 1px solid {UI_LINE};
+        box-shadow: 0 6px 8px -8px rgba(15, 23, 42, .25);}}
+.hero .chips {{margin-bottom: .35rem;}}
 h1, h2, h3 {{letter-spacing: -0.01em;}}
 .step {{font-size: .72rem; font-weight: 700; color: {PRIMARY}; letter-spacing: .08em;
         text-transform: uppercase; margin: 1.1rem 0 .1rem;}}
@@ -477,7 +484,6 @@ errors = validate_instance(inst)
 m = inst.meta
 res = cached_cocktail(inst_json)
 
-st.markdown(f'<div class="hero-id">{escape(inst.instance_id)}</div>', unsafe_allow_html=True)
 head = [("Válida" if not errors else "Inválida", "ok" if not errors else "bad")]
 if m.get("layer"):
     head += [("Núcleo" if m["layer"] == "core" else "Capa ampliada", "info"),
@@ -486,7 +492,9 @@ if m.get("layer"):
              (f"{m.get('attempts')} intento(s)", "muted")]
 else:
     head.append((f"Instancia {st.session_state.get('origin', '')}", "muted"))
-chips(head)
+head_html = "".join(f'<span class="chip chip-{kind}">{escape(text)}</span>' for text, kind in head)
+st.markdown(f'<div class="hero"><div class="hero-id">{escape(inst.instance_id)}</div>'
+            f'<div class="chips">{head_html}</div></div>', unsafe_allow_html=True)
 if errors:
     st.error("La instancia no es válida: " + "; ".join(errors))
 
