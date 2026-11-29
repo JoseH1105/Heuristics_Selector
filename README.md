@@ -51,7 +51,12 @@ python -m salbp_selector.gen --config configs/generator.yaml --core-per-cell 50 
 Salida: `data/raw/instances/all/n{n}/{core,extended}.jsonl.gz` y `generation_log.json` (configuración,
 tasas de rechazo por celda y SHA-256 de cada archivo). `--format json` escribe un `.json` por instancia.
 
-App de interfaz:
+App de interfaz. Versión web, sin instalar nada:
+**https://joseh1105.github.io/Heuristics_Selector/** (Streamlit en el navegador con stlite; la primera
+carga tarda unos 30 s). Se publica sola con `.github/workflows/pages.yml` en cada push a `main`. Para
+probar el sitio en local: `python web/build_site.py` y `python -m http.server -d _site 8000`.
+
+En local:
 
 ```powershell
 streamlit run apps/generator_app.py

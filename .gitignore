@@ -23,3 +23,6 @@ reports/*.csv
 # Sistema
 .DS_Store
 Thumbs.db
+
+# Sitio generado para GitHub Pages
+_site/

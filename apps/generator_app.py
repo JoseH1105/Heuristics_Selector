@@ -26,6 +26,14 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
+import sys  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "src") not in sys.path:  # sin `pip install -e .` (p. ej., en el navegador)
+    sys.path.insert(0, str(ROOT / "src"))
+# En GitHub Pages la app corre en el navegador (Pyodide): no hay disco del proyecto, solo descargas.
+IN_BROWSER = sys.platform == "emscripten"
+
 from salbp_selector.core import RULES, run_cocktail, run_rollout, run_rule, validate_instance  # noqa: E402
 from salbp_selector.core.io import (  # noqa: E402
     instance_from_json, instance_to_alb, instance_to_json, parse_alb, parse_in2, save_instance,
@@ -37,7 +45,6 @@ from salbp_selector.gen.generator import bottleneck_min_degree, check_cell  # no
 from salbp_selector.gen.graphs import graph_measures, levels  # noqa: E402
 from salbp_selector.gen.times import time_bounds  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "configs" / "generator.yaml"
 
 # ------------------------------------------------------------------------------ paleta
@@ -652,7 +659,7 @@ with tab_batch:
                     f"distintas para ver cuánto varían y cuántos intentos se rechazan.")
         c1, c2, c3 = st.columns([1, 2, 1], vertical_alignment="bottom")
         k = int(c1.number_input("Instancias", 1, 500, 20))
-        out_dir = c2.text_input("Carpeta de salida", "data/raw/app_batches")
+        out_dir = "" if IN_BROWSER else c2.text_input("Carpeta de salida", "data/raw/app_batches")
         if c3.button("Generar lote", icon=":material/stacks:", width="stretch"):
             insts, prog = [], st.progress(0.0, text="Generando")
             base = int(m.get("base_seed", 0))
@@ -675,8 +682,14 @@ with tab_batch:
             st.dataframe(bdf, hide_index=True, width="stretch",
                          column_config={"OS": st.column_config.NumberColumn(format="%.3f"),
                                         "Cadenas": st.column_config.NumberColumn(format="%.2f")})
-            if st.button("Guardar lote como .jsonl.gz", icon=":material/save:"):
-                path = ROOT / out_dir / f"{batch[0].meta['cell_id']}-{int(time.time())}.jsonl.gz"
+            name = f"{batch[0].meta['cell_id']}-{len(batch)}.jsonl.gz"
+            if IN_BROWSER:
+                tmp = Path("/tmp") / name
+                write_jsonl_gz(batch, tmp)
+                st.download_button("Descargar lote (.jsonl.gz)", tmp.read_bytes(), name, "application/gzip",
+                                   icon=":material/download:")
+            elif st.button("Guardar lote como .jsonl.gz", icon=":material/save:"):
+                path = ROOT / out_dir / name
                 write_jsonl_gz(batch, path)
                 st.success(f"Lote guardado en {path}")
 
@@ -690,12 +703,16 @@ with tab_export:
                            icon=":material/description:", width="stretch")
     with c2, st.container(border=True):
         st.markdown("**Guardar en el proyecto**")
-        folder = st.text_input("Carpeta", "data/raw/app")
-        fmt = pick("Formato", [".json", ".alb"], ".json", key="save_fmt")
-        if st.button("Guardar", icon=":material/save:", width="stretch"):
-            path = ROOT / folder / f"{inst.instance_id}{fmt}"
-            save_instance(inst, path)
-            st.success(f"Guardada en {path}")
+        if IN_BROWSER:
+            st.caption("La versión web no tiene acceso a la carpeta del proyecto: usa las descargas. Para "
+                       "guardar directo en `data/`, ejecuta la app en local con `streamlit run apps/generator_app.py`.")
+        else:
+            folder = st.text_input("Carpeta", "data/raw/app")
+            fmt = pick("Formato", [".json", ".alb"], ".json", key="save_fmt")
+            if st.button("Guardar", icon=":material/save:", width="stretch"):
+                path = ROOT / folder / f"{inst.instance_id}{fmt}"
+                save_instance(inst, path)
+                st.success(f"Guardada en {path}")
     with st.expander("Metadatos de la generación"):
         st.json(inst.meta, expanded=True)
     with st.expander("JSON completo"):
