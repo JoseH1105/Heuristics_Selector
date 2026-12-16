@@ -1,7 +1,7 @@
 """Prueba piloto de F2A (§4.7) sobre instancias generadas por F2B (o sobre una carpeta de instancias).
 
 Calcula, por tamaño: K promedio por regla, SBS, cóctel y *rollout*; fracción de instancias en que el
-*rollout* mejora al cóctel; empate total y tamaño del conjunto óptimo; estados de decisión; tiempos;
+*rollout* mejora al cóctel; empate total y número de reglas que alcanzan el menor K; estados de decisión; tiempos;
 y una estimación del tiempo y disco que necesitará F3A. Escribe ``reports/F2A_piloto.md``.
 
 Uso::
@@ -62,7 +62,7 @@ def main(argv=None) -> int:
         sol, recs = run_rollout(inst, record=True)
         picks_same = inst.n - len(recs)
         row = {"instance_id": inst.instance_id, "n": inst.n, "LB1": inst.lb1, "K_cocktail": c["K_min"],
-               "K_rollout": sol.K, "n_best": len(c["best_rules"]), "decision_states": len(recs),
+               "K_rollout": sol.K, "n_min_k": len(c["min_k_rules"]), "decision_states": len(recs),
                "decision_frac": len(recs) / inst.n, "non_decision": picks_same,
                "sec_rule_mean": np.mean(list(c["seconds"].values())), "sec_cocktail": c["seconds_total"],
                "sec_rollout": sol.seconds}
@@ -83,7 +83,7 @@ def main(argv=None) -> int:
             "% otro supera al SBS": 100 * (g["K_cocktail"] < g[sbs]).mean(),
             "% rollout < cóctel": 100 * (g["K_rollout"] < g["K_cocktail"]).mean(),
             "Δ medio rollout−cóctel": (g["K_rollout"] - g["K_cocktail"]).mean(),
-            "% empate total": 100 * (g["n_best"] == 12).mean(),
+            "% empate total": 100 * (g["n_min_k"] == 12).mean(),
             "estados de decisión/inst.": g["decision_states"].mean(),
             "% estados de decisión": 100 * g["decision_frac"].mean(),
             "ms por regla": 1000 * g["sec_rule_mean"].mean(),
@@ -92,7 +92,7 @@ def main(argv=None) -> int:
         })
     summ = pd.DataFrame(summary)
     per_rule = df.groupby("n")[kcols].mean().reset_index()
-    opt_size = df.groupby("n")["n_best"].value_counts().unstack(fill_value=0).reset_index()
+    opt_size = df.groupby("n")["n_min_k"].value_counts().unstack(fill_value=0).reset_index()
 
     # Estimación de F3A: 50 por celda × 63 + 3150 ampliadas = 6300 instancias (repartidas por igual por tamaño)
     n_f3a = 6300
@@ -107,7 +107,7 @@ def main(argv=None) -> int:
         f"Desempate: menor número de tarea (P1). Tiempo total: {time.perf_counter() - t_start:.0f} s.\n",
         "## Resumen por tamaño\n", md_table(summ),
         "\n## K promedio por regla\n", md_table(per_rule),
-        "\n## Tamaño del conjunto óptimo (número de instancias por tamaño del conjunto)\n", md_table(opt_size),
+        "\n## Reglas que alcanzan el menor K (número de instancias por tamaño del conjunto)\n", md_table(opt_size),
         "\n## Estimación para F3A\n",
         f"- Instancias previstas: {n_f3a} (50 por celda del núcleo + 3150 ampliadas).\n",
         f"- Tiempo de etiquetado (cóctel + rollout) en un núcleo: ≈ {est_hours_1core:.2f} h; "
