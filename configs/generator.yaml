@@ -23,21 +23,35 @@ os_tolerance:
 #          una fracción f del objetivo, y el paso 4 lo completa. f elegido por medición (barrido con
 #          15-30 instancias por celda) para que la tasa de rechazo sea < 50 % en n = 50 y n = 100.
 #          Con la Tabla 5 en CH o BN el rechazo de la capa ampliada llegaba al 60-97 %.
-# `auto` (por defecto desde F2C §3.3): S = 1 + f * OS_objetivo * (n - 1) para cualquier n. Es el
-#          único modo que admite n continuo, porque la Tabla 5 solo da valores para 20, 50 y 100.
-#          f elegido por medición (barrido con 15-30 instancias por celda) para que la tasa de
-#          rechazo sea < 50 % en n = 50 y n = 100.
-# `table5`: comportamiento anterior a F2C, se conserva para reproducir los resultados previos.
+# `table5_interp` (por defecto desde la validación del 16-12-2026): interpola la Tabla 5 del
+#          artículo (6, 11 y 17 etapas para n = 20, 50 y 100) a cualquier n, en las estructuras de
+#          `table5_structures`; `auto` en el resto. El conjunto público mide 6,0, 10,7 y 16,6 etapas
+#          para esos tamaños, así que la Tabla 5 es la referencia correcta, y la interpolación la
+#          extiende al rango continuo de n. Con el modo `auto` salían 29 etapas con n = 100 (+76 %
+#          sobre el público) y el 77 % de desvío estructural medio; con este, 18,8 y el 24 %.
+#          Aplicarlo también a CH y BN acerca un poco más (20 % de desvío) pero sube el rechazo del
+#          6 % al 58 %: por eso se deja en MIXED, igual que en el artículo.
+# `auto`:  S = 1 + f * OS_objetivo * (n - 1) para cualquier n. f elegido por medición (barrido con
+#          15-30 instancias por celda) para que la tasa de rechazo sea < 50 % en n = 50 y n = 100.
+#          Es el modo que se usa en CH y BN y fuera de las condiciones de la Tabla 5.
+# `table5`: Tabla 5 sin interpolar, solo en n = 20, 50 y 100 (comportamiento anterior a F2C).
 #          Usa la Tabla 5 en las estructuras de `table5_structures` sin cadenas sembradas y con un
 #          OS objetivo a `table5_margin` o más de los límites (K-1)/(n-1) y (n - n/K)/(n-1); `auto`
 #          en el resto. Con la Tabla 5 en CH o BN el rechazo llegaba al 60-97 %.
 stages:
-  mode: auto
+  mode: table5_interp
   anchor_os_fraction: {mixed: 0.9, chain: 0.9, bottleneck: 0.3}
   min_stages: 3
   fixed: {20: 6, 50: 11, 100: 17}    # Tabla 5 (§6.2), solo con mode: table5
   table5_structures: [mixed]
   table5_margin: 0.05
+
+# Dónde se deja de añadir arcos en el paso 4 (F2C §2.3, medido el 16-12-2026):
+# `lower_edge` para en cuanto la clausura entra en el intervalo de tolerancia, que es lo que hace
+#             SALBPGen: el conjunto público queda sistemáticamente en el borde inferior (con n = 20
+#             y OS objetivo 0,6 mide 0,51; con n >= 50 queda 0,003 por debajo del objetivo).
+# `target`    apunta al objetivo y deja el OS en el borde superior (comportamiento anterior).
+os_stop: lower_edge
 
 max_direct_successors: null   # máximo de sucesoras directas (Figura 3: por defecto n, es decir, sin límite)
 max_chain_length: 5           # Tabla 4: longitud media de cadena en grafos reales 2,2-3,5; con cadenas
@@ -62,8 +76,12 @@ times:
   min_fraction: 0.02
   max_fraction: 1.0
   bm: {p_low: 0.85, low_mean: 0.10, low_sd: 0.15, high_mean: 0.50, high_sd: 0.05}  # §5.2, explícito
-  pb: {mean: 0.10, sd: 0.15}   # forma de §8; desviación = supuesto (contrastar con el conjunto público)
-  pm: {mean: 0.50, sd: 0.05}   # media de §8; desviación = supuesto (contrastar con el conjunto público)
+  # PB y PM: el artículo solo da la forma (§8). Los valores de abajo se estimaron por máxima
+  # verosimilitud (normal truncada a [0,02c; c]) sobre los tiempos reales de las 1575 instancias
+  # públicas, el 16-12-2026; antes eran supuestos (PB sd 0,15 y PM sd 0,05). Ver
+  # reports/F2C_hallazgos_validacion.txt y scripts/fit_times.py.
+  pb: {mean: 0.1141, sd: 0.0971}   # antes 0,10 / 0,15: la sd sobraba un 55 %
+  pm: {mean: 0.4991, sd: 0.1190}   # antes 0,50 / 0,05: la sd faltaba un 138 %
 
 # Capa ampliada (F2B §4.2). Las familias de experimentos (F2C §3) viven en configs/experiments/
 # y toman de aquí los valores que no fijan ellas.

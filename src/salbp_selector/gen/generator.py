@@ -48,7 +48,7 @@ DEFAULT_CONFIG: dict = {
         {"max_n": 49, "tol": 0.05},
         {"max_n": None, "tol": 0.005},
     ],
-    "stages": {"mode": "auto",
+    "stages": {"mode": "table5_interp",
                "anchor_os_fraction": {"mixed": 0.9, "chain": 0.9, "bottleneck": 0.3},
                "min_stages": 3,
                "fixed": {20: 6, 50: 11, 100: 17},  # Tabla 5 del artículo (solo con mode: table5)
@@ -56,6 +56,7 @@ DEFAULT_CONFIG: dict = {
                "table5_margin": 0.05},
     "max_direct_successors": None,
     "max_chain_length": 5,
+    "os_stop": "lower_edge",
     "max_attempts": 500,
     "structures": {
         "chain_min_share_core": 0.40,
@@ -137,8 +138,13 @@ def n_stages_for(n: int, os_target: float, cfg: dict, structure: str = "mixed",
     """
     st = cfg["stages"]
     fixed = st.get("fixed") or {}
+    mode = st.get("mode", "auto")
+    if mode == "table5_interp" and fixed and not (seeded_chains and not st.get("table5_with_chains", False)):
+        if structure in st.get("table5_structures", ["mixed"]):
+            k = _interpolate_stages(n, fixed)
+            return int(min(n, max(st.get("min_stages", 3), k)))
     val = fixed.get(n, fixed.get(str(n)))
-    if st.get("mode", "auto") == "table5" and val and not seeded_chains:
+    if mode == "table5" and val and not seeded_chains:
         k = int(val)
         # Tabla 5 solo se usa si el OS objetivo no es extremo para ese K (§6.2): con etapas de
         # tamaño uniforme, el anclaje da OS ≈ (K−1)/(n−1) y el máximo es ≈ (n − n/K)/(n − 1).
@@ -153,6 +159,29 @@ def n_stages_for(n: int, os_target: float, cfg: dict, structure: str = "mixed",
         f = f.get(structure, f.get("default", 0.6))
     s = round(1 + float(f) * os_target * (n - 1))
     return int(min(n, max(st.get("min_stages", 3), s)))
+
+
+def _interpolate_stages(n: int, table: dict) -> int:
+    """Interpola la Tabla 5 del artículo (6, 11 y 17 etapas para n = 20, 50 y 100) a cualquier n.
+
+    Las medidas del conjunto público dan 6,0, 10,7 y 16,6 etapas para esos tamaños, así que la
+    Tabla 5 es la referencia correcta; la interpolación la extiende al rango continuo de n
+    (F2C §3.3, decidido tras la validación del 16-12-2026). Fuera de las anclas se extrapola con
+    la pendiente del tramo extremo.
+    """
+    pts = sorted((int(k), int(v)) for k, v in table.items())
+    if len(pts) == 1:
+        return pts[0][1]
+    if n <= pts[0][0]:
+        (n0, s0), (n1, s1) = pts[0], pts[1]
+    elif n >= pts[-1][0]:
+        (n0, s0), (n1, s1) = pts[-2], pts[-1]
+    else:
+        for a, b in zip(pts, pts[1:]):
+            if a[0] <= n <= b[0]:
+                (n0, s0), (n1, s1) = a, b
+                break
+    return int(round(s0 + (n - n0) * (s1 - s0) / (n1 - n0)))
 
 
 def bottleneck_degree_range(n: int, cfg: dict) -> tuple[int, int]:
@@ -330,6 +359,7 @@ def generate(cell: CellSpec, seed: int, config: dict | None = None, index: int =
             bottleneck_degree=params.bottleneck_degree or 0,
             max_direct_successors=cfg.get("max_direct_successors"),
             max_chain_length=cfg.get("max_chain_length"),
+            os_stop=cfg.get("os_stop", "lower_edge"),
         )
         try:
             graph = generate_graph(spec, rng)

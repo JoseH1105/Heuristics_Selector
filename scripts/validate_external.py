@@ -155,6 +155,8 @@ def main(argv=None) -> int:
     cfg_auto = load_config(ROOT / "configs" / "generator.yaml")
     seed = args.seed if args.seed is not None else int(cfg_auto["master_seed"])
     cfg_t5 = resolve_config({**cfg_auto, "stages": {**cfg_auto["stages"], "mode": "table5"}})
+    # cfg_auto es la configuracion vigente de configs/generator.yaml; cfg_t5 usa la Tabla 5 sin
+    # interpolar, como referencia.
     t_start = time.perf_counter()
 
     print("1. Cargando el conjunto público…", flush=True)
@@ -256,13 +258,13 @@ def main(argv=None) -> int:
         stages_rows.append({
             "n": n,
             "tareas_por_etapa_publica": pub.loc[pub.n == n, "tasks_per_stage_published"].mean(),
-            "tareas_por_etapa_auto": own.loc[own.n == n, "tasks_per_stage"].mean(),
-            "tareas_por_etapa_table5": own_t5.loc[own_t5.n == n, "tasks_per_stage"].mean(),
+            "tareas_por_etapa_actual": own.loc[own.n == n, "tasks_per_stage"].mean(),
+            "tareas_por_etapa_table5_fijo": own_t5.loc[own_t5.n == n, "tasks_per_stage"].mean(),
             "etapas_publicas": (pub.loc[pub.n == n, "n"] /
                                 pub.loc[pub.n == n, "tasks_per_stage_published"]).mean(),
-            "etapas_auto": own.loc[own.n == n, "n_stages"].mean(),
-            "etapas_table5": own_t5.loc[own_t5.n == n, "n_stages"].mean(),
-            "rechazo_auto": 1 - args.per_cell / own.loc[own.n == n, "attempts"].sum() * 21,
+            "etapas_actual": own.loc[own.n == n, "n_stages"].mean(),
+            "etapas_table5_fijo": own_t5.loc[own_t5.n == n, "n_stages"].mean(),
+            "rechazo_actual": 1 - args.per_cell / own.loc[own.n == n, "attempts"].sum() * 21,
         })
     stages = pd.DataFrame(stages_rows)
 
@@ -330,7 +332,7 @@ def main(argv=None) -> int:
         "   Desviacion de los tiempos por distribucion (en unidades de c):",
         fmt_table(params, "{:.4f}"),
         "",
-        "   Etapas y tareas por etapa (modo auto frente a modo table5):",
+        "   Etapas y tareas por etapa (configuracion actual frente a la Tabla 5 sin interpolar):",
         fmt_table(stages, "{:.3f}"),
         "",
         "   Cadenas (celdas CH):",

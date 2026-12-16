@@ -52,11 +52,16 @@ Los tiempos son enteros entre 0,02·c y c (con c = 1000, entre 20 y 1000). Hay t
 
 | Código | Distribución | Cómo se sortea |
 |---|---|---|
-| PB | Pico inferior | Normal de media 0,1c y desviación 0,15c: casi todas las tareas son cortas |
+| PB | Pico inferior | Normal de media 0,114c y desviación 0,097c: casi todas las tareas son cortas |
 | BM | Bimodal | 85 % de una normal (0,1c; 0,15c) y 15 % de una normal (0,5c; 0,05c) |
-| PM | Pico central | Normal de media 0,5c y desviación 0,05c; suele dar instancias difíciles |
+| PM | Pico central | Normal de media 0,499c y desviación 0,119c; suele dar instancias difíciles |
 
 Los valores fuera del intervalo se vuelven a sortear.
+
+El artículo solo da los parámetros de BM de forma explícita. Los de PB y PM se estimaron por máxima
+verosimilitud sobre los tiempos de las 1575 instancias públicas (`scripts/fit_times.py`); antes eran
+supuestos (PB con desviación 0,15c y PM con 0,05c) y producían tiempos un 6 % más largos y un 9 % menos
+dispersos que los del conjunto de referencia.
 
 ### 3. Qué instancias puede pedir
 
@@ -112,10 +117,16 @@ t/c, LB1, LB2 y, con ellos, K. La unidad de evaluación pasa a ser el par (insta
 `mode: generation` (opción B) el ciclo se sortea por instancia y los tiempos se generan en unidades
 absolutas con ese c.
 
-**Número de tareas continuo.** `stages.mode: auto` calcula las etapas con S = 1 + f·OS·(n − 1) para
-cualquier n; `stages.mode: table5` usa la Tabla 5 del artículo, que solo está definida para 20, 50 y 100
-tareas. El rango de grado de los cuellos de botella se interpola entre las anclas del artículo: 4-8 en
-n = 20 y 8-14 desde n = 50.
+**Número de tareas continuo.** `stages.mode: table5_interp` (por defecto) interpola la Tabla 5 del
+artículo (6, 11 y 17 etapas para n = 20, 50 y 100) a cualquier n, que es lo que más se acerca al
+conjunto público; `auto` usa S = 1 + f·OS·(n − 1) y `table5` la tabla sin interpolar. El rango de grado
+de los cuellos de botella se interpola entre las anclas del artículo: 4-8 en n = 20 y 8-14 desde n = 50.
+
+**Calibrado contra el conjunto público.** Los parámetros de PB y PM, la regla de parada del order
+strength y el número de etapas se fijaron comparando con las 1575 instancias de Otto et al. (2013):
+ver [`reports/F2C_hallazgos_validacion.txt`](reports/F2C_hallazgos_validacion.txt). Los únicos
+parámetros que el artículo da de forma explícita son los de BM, y el ajuste sobre los datos reales los
+confirma.
 
 ### 4. Reproducibilidad
 

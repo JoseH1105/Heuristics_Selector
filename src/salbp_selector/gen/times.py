@@ -6,8 +6,8 @@ a sortear (truncación por rechazo).
 | Distribución | Definición |
 |---|---|
 | BM, bimodal | p = 0,85: N(0,1·c; 0,15·c); p = 0,15: N(0,5·c; 0,05·c) (valores explícitos del artículo) |
-| PB, pico inferior | N(0,1·c; 0,15·c) (supuesto: componente inferior de la bimodal) |
-| PM, pico central | N(0,5·c; 0,05·c) (supuesto: componente superior de la bimodal) |
+| PB, pico inferior | N(0,114·c; 0,097·c) (estimado del conjunto público; el artículo solo da la forma) |
+| PM, pico central | N(0,499·c; 0,119·c) (estimado del conjunto público; el artículo solo da la forma) |
 
 Los parámetros se leen de ``configs/generator.yaml`` (sección ``times``).
 """
@@ -24,8 +24,10 @@ DEFAULT_TIME_PARAMS = {
     "min_fraction": 0.02,
     "max_fraction": 1.0,
     "bm": {"p_low": 0.85, "low_mean": 0.10, "low_sd": 0.15, "high_mean": 0.50, "high_sd": 0.05},
-    "pb": {"mean": 0.10, "sd": 0.15},
-    "pm": {"mean": 0.50, "sd": 0.05},
+    # Estimados por máxima verosimilitud sobre los tiempos reales del conjunto público
+    # (F2C §2.5, 16-12-2026). Antes eran supuestos: PB sd 0,15 y PM sd 0,05.
+    "pb": {"mean": 0.1141, "sd": 0.0971},
+    "pm": {"mean": 0.4991, "sd": 0.1190},
 }
 
 

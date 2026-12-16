@@ -44,6 +44,12 @@ class GraphSpec:
     bottleneck_degree: int = 0
     max_direct_successors: int | None = None
     max_chain_length: int | None = None
+    # Dónde se deja de añadir arcos en el paso 4 (F2C §2.3):
+    # "lower_edge" para en cuanto la clausura entra en el intervalo de tolerancia, que es lo que
+    # hace SALBPGen (el conjunto público queda sistemáticamente en el borde inferior: con n = 20 y
+    # OS objetivo 0,6 mide 0,51, y con n >= 50 queda 0,003 por debajo del objetivo).
+    # "target" apunta al objetivo y deja el OS en el borde superior (comportamiento anterior).
+    os_stop: str = "lower_edge"
 
 
 @dataclass
@@ -214,7 +220,7 @@ def generate_graph(spec: GraphSpec, rng: np.random.Generator) -> GraphResult:
     pairs = n * (n - 1) / 2 if n > 1 else 1.0
     lo = max(0.0, spec.os_target - spec.os_tolerance) * pairs
     hi = (spec.os_target + spec.os_tolerance) * pairs
-    goal = spec.os_target * pairs
+    goal = lo if spec.os_stop == "lower_edge" else spec.os_target * pairs
 
     # ------------------------------------------------- 4. arcos hasta el OS objetivo
     if total < goal:

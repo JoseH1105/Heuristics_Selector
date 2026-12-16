@@ -7,14 +7,24 @@ Propias: 25 instancias por celda, 63 celdas, semilla 20261116
 Todo se reproduce en menos de un minuto (ver el final).
 
 
-VEREDICTO EN UNA LINEA
-----------------------
-Las DEFINICIONES estan bien (coinciden al 100 %) y el MOTOR esta bien (8 de 12 reglas
-reproducen la tabla publicada al tercer decimal), pero el GENERADOR todavia no produce
-instancias equivalentes: sale +1,2 estaciones por encima del conjunto publico y solo el
-21 % de las medias estructurales cae dentro del rango intercuartilico publico.
-La causa principal son dos parametros supuestos de los tiempos y el numero de etapas.
-Con los dos arreglos la brecha baja a +0,5 estaciones y el 33 % de las medias entra en rango.
+VEREDICTO
+---------
+Las DEFINICIONES estan bien: las 11 medidas del codigo coinciden al 100 % con las que
+Otto et al. publican para sus propias instancias.
+El MOTOR esta bien: 8 de las 12 reglas reproducen la tabla publicada al tercer decimal.
+El GENERADOR partia de +1,2 estaciones sobre el conjunto publico y, tras los tres cambios
+aplicados en esta sesion, queda en +0,41. El desvio estructural medio baja del 77 % al 24 %
+y las medias dentro del rango intercuartilico publico suben del 21 % al 42 %.
+Todavia no es equivalente: queda el numero de etapas y, con el, el numero de arcos.
+
+                                        antes    despues   publico
+  Diferencia de K (propio - publico)     +1,22     +0,41      0
+  Medias dentro del RIC publico           21 %      42 %      -
+  Desvio estructural medio                77 %      24 %      0 %
+  Etapas con n = 100                      29,1      18,8     16,6
+  Empate total entre las 12 reglas        31 %      36 %     35 %
+  Optimo demostrado (K = max(LB1, LB2))   50 %      53 %     53 %
+  Tasa de rechazo del generador          1,8 %     6,2 %      -
 
 
 LO QUE ESTA BIEN (no tocar)
@@ -26,6 +36,7 @@ LO QUE ESTA BIEN (no tocar)
    tareas por etapa, grado maximo de tarea, fraccion de tareas sin predecesoras,
    Tsum/c, Tmin/c, Tmax/c y desviacion de los tiempos.
    Conclusion: order_strength, chain_tasks y bottleneck_tasks implementan lo del articulo.
+   (Para llegar aqui hubo que corregir dos medidas propias: ver cambios [A] y [B].)
 
 2. LECTOR .alb Y .IN2. Las 1575 instancias publicas y las 269 de Scholl cargan sin errores
    y validate_instance no reporta ninguno. Son intercambiables con las propias (seccion 2.4).
@@ -41,54 +52,73 @@ LO QUE ESTA BIEN (no tocar)
    El coctel iguala el optimo demostrado (m*) en 164 de las 269 instancias (61 %).
 
 
-LO QUE ESTA MAL (ordenado por impacto)
---------------------------------------
-1. TIEMPOS DE PB Y PM: los dos parametros supuestos estan mal.  [IMPACTO ALTO]
-   Ajuste por maxima verosimilitud de una normal truncada a [0,02c; c] sobre los tiempos
-   reales del conjunto publico:
-       PB  codigo N(0,100c; 0,150c)  ->  datos N(0,114c; 0,097c)   la sd sobra un 55 %
-       PM  codigo N(0,500c; 0,050c)  ->  datos N(0,499c; 0,119c)   la sd falta un 138 %
-   Efecto medido: los tiempos propios salen con media un 4-6 % mas alta y desviacion un
-   9 % mas baja que los publicos; LB1 sale un 6 % mas alto, y de ahi la mayor parte de las
-   +1,2 estaciones. Corrigiendo solo esto, la brecha baja de +1,22 a +0,57 estaciones.
-   Ademas PM con sd 0,05c hace casi todas las tareas iguales a 0,5c, lo que infla el empate
-   entre reglas y empobrece justo las celdas mas dificiles.
+CAMBIOS APLICADOS EN ESTA SESION
+--------------------------------
+[A] graphs.py: "max_task_degree" = maximo de (entrada + salida) por tarea. Antes se calculaba
+    como maximo de cada grado por separado y daba 5,15 frente a los 8,06 publicados.
+[B] Medidas de tiempos: desviacion poblacional (ddof = 0), que es la que publica Otto et al.
+    Con ddof = 1 la medida propia no coincidia en el 84 % de las instancias.
+[C] TIEMPOS DE PB Y PM. Los dos parametros eran supuestos y estaban mal. Ajuste por maxima
+    verosimilitud de una normal truncada a [0,02c; c] sobre los tiempos reales del publico:
+        PB  antes N(0,100c; 0,150c)  ->  ahora N(0,114c; 0,097c)   la sd sobraba un 55 %
+        PM  antes N(0,500c; 0,050c)  ->  ahora N(0,499c; 0,119c)   la sd faltaba un 138 %
+    Efecto: la desviacion de los tiempos pasa de un 9 % por debajo del publico a un 2 %;
+    la media, de un 4-6 % por encima a un 0-3 %; LB1, de +6 % a +2 %. La brecha de K baja de
+    +1,22 a +0,57 estaciones. Ademas PM con sd 0,05c hacia casi todas las tareas iguales a
+    0,5c, lo que empobrecia justo las celdas mas dificiles.
+        desviacion de t/c:  PB publico 0,0747 propio 0,0755 | BM 0,1515 / 0,1596
+                            PM publico 0,1173 propio 0,1162
+[D] PARADA DEL OS (os_stop: lower_edge). El paso 4 anadia arcos hasta alcanzar o SUPERAR el
+    objetivo, asi que el OS propio caia siempre en el borde superior de la tolerancia, mientras
+    que el publico cae en el inferior. Ahora se para en cuanto la clausura entra en el intervalo,
+    que es lo que hace SALBPGen.
+        n = 50, OS 0,6:   publico 0,5978   antes 0,6017   ahora 0,5979
+        n = 20, OS 0,6:   publico 0,5117   antes 0,6036   ahora 0,5494
+    El OS pasa de entrar en el RIC publico en el 9,5 % de las celdas al 69,8 %.
+[E] NUMERO DE ETAPAS (stages.mode: table5_interp). El modo auto generaba grafos demasiado
+    largos: 29,1 etapas con n = 100 frente a 16,6 del publico (+76 %). La Tabla 5 del articulo
+    (6, 11 y 17 etapas) coincide con lo que se mide en el publico (6,0, 10,7 y 16,6), asi que
+    ahora se interpola esa tabla para cualquier n, lo que mantiene n continuo sin alejarse del
+    articulo. Se aplica a MIXED, como en el articulo; CH y BN siguen en modo auto.
+        etapas:  n = 20  publico 6,0  propio 5,4
+                 n = 50  publico 10,7 propio 10,9
+                 n = 100 publico 16,6 propio 18,8
+    Aplicarlo tambien a CH y BN baja el desvio estructural del 24 % al 20 %, pero sube el
+    rechazo del 6 % al 58 %: por eso se dejo en MIXED. Queda como opcion documentada.
+[F] Herramientas repetibles: scripts/prepare_external.py (deja los conjuntos publicos listos
+    en data/external/), scripts/validate_external.py (la comparacion completa) y
+    scripts/fit_times.py (el ajuste de PB, BM y PM).
 
-2. NUMERO DE ETAPAS: el modo auto genera grafos demasiado largos.  [IMPACTO ALTO]
-   Etapas medias con n = 100: publico 16,6 | modo auto 29,1 (+76 %) | modo table5 19,1 (+15 %).
-   Con n = 50: publico 10,7 | auto 15,1 (+41 %) | table5 13,4 (+25 %).
-   Con n = 20: publico 6,0 | auto 6,5 | table5 6,0 (exacto).
-   Consecuencia en cadena: al haber mas etapas, para el mismo OS hacen falta menos arcos
-   directos, asi que con n = 50 y 100 salen un 19 % menos de arcos y grados de entrada y
-   salida un 19 % y 14 % mas bajos que los publicos.
-   Nota importante: la Tabla 5 del articulo (6, 11 y 17 etapas) coincide con lo que se mide
-   en el conjunto publico (6,0, 10,7 y 16,6). El modo auto se eligio para poder usar
-   cualquier n, pero se aleja del articulo justo en lo que mas pesa.
-   La tasa de rechazo NO es el problema: con table5 sobre las 63 celdas es del 1,8 %,
-   la misma que con auto. El 60-97 % que se midio en F2B no se reproduce aqui.
+Efecto de cada cambio, medido (reports/F2C_comparacion_configuraciones.csv):
 
-3. SESGO DEL OS: siempre por encima del objetivo.  [IMPACTO MEDIO]
-   El paso 4 anade arcos hasta que la clausura alcanza o supera el objetivo, asi que el OS
-   propio cae siempre en el borde superior del intervalo de tolerancia; el publico cae
-   ligeramente por debajo del objetivo:
-       n = 50, OS 0,6:   publico 0,5978 +- 0,0027   propio 0,6017 +- 0,0017
-       n = 100, OS 0,9:  publico 0,8965 +- 0,0016   propio 0,9015 +- 0,0013
-   Son diferencias pequenas, pero sistematicas y en sentidos opuestos, y por eso el OS solo
-   entra en el rango intercuartilico publico en el 9,5 % de las celdas.
-   Caso aparte n = 20: el conjunto publico se queda MUY por debajo del objetivo
-   (OS 0,6 -> 0,51 medido; OS 0,9 -> 0,81 medido) porque la tolerancia a ese tamano es
-   +-0,1. El generador propio apunta al objetivo. Hay que decidir si se replica ese sesgo.
+  configuracion                           RIC    desvio   dif K   etapas n=100  rechazo
+  base previa (auto, target, supuestos)   21 %    77 %    +1,22       29,1       1,8 %
+  + tiempos ajustados [C]                 29 %    73 %    +0,57       29,1       1,8 %
+  + OS borde inferior [D]                 36 %    74 %    +0,55       29,1       1,8 %
+  + Tabla 5 interpolada [E]  <- actual    42 %    24 %    +0,43       18,8       6,2 %
+  + Tabla 5 tambien en CH y BN            44 %    20 %    +0,48       20,0      58,0 %
 
-4. CUELLOS DE BOTELLA: se generan de mas.  [IMPACTO MEDIO]
-   Fraccion de tareas que son cuello de botella: +19 % (n = 20), +19 % (n = 50), +32 % (n = 100)
-   respecto al publico. El rango de 1 %-6 % de las tareas es decision propia, no del articulo.
 
-5. CADENAS CON n = 20.  [IMPACTO BAJO]
-   Fraccion de tareas en cadena un 34 % por debajo del publico con n = 20 (44 % frente a 56 %);
-   con n = 50 y 100 coincide. El largo medio de cadena publico es 2,8-3,4, dentro del maximo 5
-   que usa el codigo.
+LO QUE SIGUE SIN COINCIDIR
+--------------------------
+1. NUMERO DE ETAPAS Y DE ARCOS.  [IMPACTO ALTO, ES LO QUE QUEDA]
+   Con n = 100 salen 18,8 etapas frente a 16,6 del publico (+13 %) y con n = 20 salen 5,4
+   frente a 6,0 (-10 %). Como consecuencia, con el mismo OS hacen falta mas arcos directos:
+   n_arcs +7 % (n = 100) a +17 % (n = 50) y grados de entrada y salida entre +8 % y +21 %.
+   Las medias de n_stages y tasks_per_stage siguen cayendo fuera del RIC publico en el 100 %
+   de las celdas, porque el conjunto publico es casi constante dentro de cada celda y basta
+   una etapa de diferencia para salirse.
+   Siguiente paso: calibrar el reparto por etapas (hoy multinomial uniforme) y revisar si la
+   interpolacion debe ser lineal o seguir otra forma; con las medidas publicadas por instancia
+   se puede ajustar directamente.
 
-6. MOTOR: 4 reglas no reproducen la tabla publicada.  [IMPACTO BAJO, PERO HAY QUE DOCUMENTARLO]
+2. SBS POR CELDA. Coincide en 33 de 63 celdas (52 %), con una correlacion de rangos mediana
+   de 0,748. Con 25 instancias por celda la mayoria de los desacuerdos estan entre reglas cuyo
+   K promedio difiere en centesimas, asi que hace falta repetir con mas instancias por celda
+   antes de concluir nada. La brecha de K (+0,41) sigue apuntando a que las instancias propias
+   son algo mas dificiles.
+
+3. MOTOR: 4 reglas no reproducen la tabla publicada.  [HAY QUE DOCUMENTARLO]
    Diferencia (propia - publicada) con desempate por menor numero de tarea:
        R6  (min CS)            -0,546   sale MEJOR que la publicada
        R9  (min CS/(NS+1))     +0,197   sale PEOR
@@ -103,45 +133,19 @@ LO QUE ESTA MAL (ordenado por impacto)
    Como todas las variantes propias de R6 dan MENOS estaciones que la publicada, lo mas
    probable es que la regla publicada no sea exactamente "minimo CS". Hay que consultar la
    definicion exacta de R6 y R9 en Corominas, Garcia-Villoria y Pastor (2012).
-
-
-LISTA DE CAMBIOS
-----------------
-Hechos ya en esta sesion:
-  [A] graphs.py: "max_task_degree" = maximo de (entrada + salida) por tarea. Antes se
-      calculaba como maximo de cada grado por separado y no coincidia con el publicado.
-  [B] Medidas de tiempos: desviacion poblacional (ddof = 0), que es la que publica Otto et al.
-  [C] scripts/prepare_external.py: deja los conjuntos publicos listos en data/external/
-      (incluye cells.csv con las medidas publicadas y cycle_times.csv con las 269 de Scholl).
-  [D] scripts/validate_external.py y scripts/fit_times.py: la validacion completa es repetible.
-
-Por hacer, en este orden:
-  [1] configs/generator.yaml, seccion times: PB -> mean 0,114 / sd 0,097
-                                             PM -> mean 0,499 / sd 0,119
-      BM se queda como esta. Efecto medido: la brecha de K baja de +1,22 a +0,57 estaciones.
-  [2] configs/generator.yaml, seccion stages: resolver el numero de etapas para n continuo.
-      Lo medido dice que la referencia correcta es la Tabla 5, no la formula auto.
-      Propuesta: interpolar la Tabla 5 (6, 11, 17 para n = 20, 50, 100) para cualquier n,
-      en lugar del modo auto. Queda por medir el rechazo con n intermedios.
-  [3] graphs.py, paso 4: dejar de pasarse del OS objetivo. Hoy se anaden arcos hasta
-      alcanzar o superar el objetivo; hay que aceptar el valor mas cercano al objetivo
-      dentro de la tolerancia, no el primero que lo alcanza.
-  [4] configs/generator.yaml, structures.bottleneck.share_range: bajar el rango 1 %-6 %
-      hasta que la fraccion de cuellos de botella coincida con la publica.
-  [5] Revisar la definicion de R6 y R9 en el articulo del IOC y, si difieren, corregirlas.
-      Mientras tanto, documentar la diferencia en el informe (no forzar el resultado).
-  [6] Repetir la comparacion despues de [1] a [4] y fijar el veredicto de la seccion 2.6.
+   La prueba tests/core/test_cocktail_table.py vigila que estas cinco diferencias no cambien
+   y que las otras siete reglas sigan reproduciendo la tabla.
 
 
 PENDIENTE DE DECIDIR CON LOS TUTORES
 ------------------------------------
-- Si se replica el sesgo del OS del conjunto publico con n = 20 (se queda 0,09 por debajo
-  del objetivo) o se mantiene el generador propio apuntando al objetivo.
-- Si se cambia el modo de etapas a Tabla 5 interpolada, sabiendo que es una interpolacion
-  propia (el articulo solo da 20, 50 y 100).
+- Si se aplica la Tabla 5 interpolada tambien a CH y BN (desvio 24 % -> 20 %, rechazo
+  6 % -> 58 %).
 - Que hacer con R6 y R9 si el articulo del IOC confirma la definicion actual.
 - Si el conjunto de n = 1000 y el de n = 50 permutado entran en la validacion (estan
   descargados pero sin usar).
+- Si la equivalencia alcanzada basta para el articulo o hay que cerrar tambien el numero de
+  etapas (seccion 2.6 del documento F2C: equivalente / corregible / no corregible).
 
 
 COMO REPRODUCIR
@@ -156,6 +160,6 @@ Salidas:
   reports/F2C_definiciones.csv                seccion 2.2, medida por medida
   reports/F2C_estructura_por_celda.csv         seccion 2.3, celda por celda
   reports/F2C_desempeno_por_celda.csv          SBS y orden de reglas en ambos conjuntos
-  reports/F2C_comparacion_configuraciones.csv  efecto de cada arreglo
+  reports/F2C_comparacion_configuraciones.csv  efecto de cada cambio
   reports/F2C_ajuste_tiempos.json              ajuste de PB, BM y PM
   reports/F2C_motor_vs_tabla_publicada.csv     motor frente a la tabla publicada
