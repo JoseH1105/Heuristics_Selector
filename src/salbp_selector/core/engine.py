@@ -34,6 +34,37 @@ class Solution:
     def loads(self, inst: Instance) -> list[int]:
         return [sum(inst.t[i] for i in st) for st in self.stations]
 
+    def station_of_task(self, n: int) -> list[int]:
+        """Asignación en formato compacto (F2C §4.1): estación (1..K) de la tarea i en la
+        posición i − 1. Es la forma en que se guarda la asignación en la tabla de desempeño."""
+        out = [0] * n
+        for k, st in enumerate(self.stations, start=1):
+            for i in st:
+                out[i - 1] = k
+        return out
+
+    def idle(self, inst: Instance) -> list[int]:
+        """Tiempo ocioso de cada estación: c − carga."""
+        return [inst.cycle_time - load for load in self.loads(inst)]
+
+    def balance_summary(self, inst: Instance) -> dict:
+        """Resumen de cargas de una solución (F2C §4.1): permite añadir más adelante un criterio
+        secundario (tiempo ocioso o equilibrio de cargas) sin volver a ejecutar el motor."""
+        loads = self.loads(inst)
+        k = len(loads)
+        c = inst.cycle_time
+        total_idle = k * c - inst.total_time
+        mean = inst.total_time / k if k else 0.0
+        var = sum((x - mean) ** 2 for x in loads) / k if k else 0.0
+        return {
+            "loads": loads,
+            "idle": [c - x for x in loads],
+            "total_idle": total_idle,
+            "max_idle": max((c - x for x in loads), default=0),
+            "line_efficiency": inst.total_time / (k * c) if k else 0.0,
+            "smoothness_index": var ** 0.5,
+        }
+
 
 def step(state: ConstructionState, rule_id: int) -> ConstructionState:
     """Devuelve un estado nuevo tras asignar exactamente una tarea con la regla ``rule_id``."""
@@ -100,21 +131,55 @@ def complete_k(state: ConstructionState, rule_id: int) -> int:
     return closed + 1
 
 
-def run_cocktail(inst: Instance, tiebreak: str | None = None) -> dict:
+def run_cocktail(inst: Instance, tiebreak: str | None = None, detail: bool = False) -> dict:
     """Ejecuta las 12 reglas y conserva el menor K.
 
-    Devuelve ``{"K": {r: K_r}, "seconds": {r: s_r}, "K_min", "best_rules", "seconds_total"}``."""
+    Devuelve ``{"K": {r: K_r}, "seconds": {r: s_r}, "K_min", "min_k_rules", "seconds_total",
+    "lb1", "lb2", "proven_optimal"}``.
+
+    ``min_k_rules`` son las reglas que alcanzan el menor K entre las 12 (F2C §4.2: no es el
+    conjunto óptimo del problema, porque otros métodos pueden dar menos estaciones).
+    ``proven_optimal`` solo es cierto cuando K_min iguala máx(LB1, LB2): ahí sí está probado.
+
+    Con ``detail`` añade, por regla, la asignación por estación en formato compacto, las cargas
+    y el tiempo ocioso (F2C §4.1), de modo que un criterio secundario de desempate se pueda
+    añadir después sin volver a ejecutar el motor.
+    """
     ks: dict[int, int] = {}
     secs: dict[int, float] = {}
+    stations: dict[int, list[int]] = {}
+    loads: dict[int, list[int]] = {}
+    idle: dict[int, list[int]] = {}
     for r in RULE_IDS:
         t0 = time.perf_counter()
-        ks[r] = complete_k(initial_state(inst, tiebreak), r)
+        if detail:
+            sol = run_rule(inst, r, tiebreak)
+            ks[r] = sol.K
+            stations[r] = sol.station_of_task(inst.n)
+            loads[r] = sol.loads(inst)
+            idle[r] = sol.idle(inst)
+        else:
+            ks[r] = complete_k(initial_state(inst, tiebreak), r)
         secs[r] = time.perf_counter() - t0
     k_min = min(ks.values())
-    return {
+    out = {
         "K": ks,
         "seconds": secs,
         "K_min": k_min,
-        "best_rules": [r for r in RULE_IDS if ks[r] == k_min],
+        "min_k_rules": [r for r in RULE_IDS if ks[r] == k_min],
         "seconds_total": sum(secs.values()),
+        "lb1": inst.lb1,
+        "lb2": inst.lb2,
+        "proven_optimal": k_min <= max(inst.lb1, inst.lb2),
     }
+    if detail:
+        out["stations"] = stations
+        out["loads"] = loads
+        out["idle"] = idle
+    return out
+
+
+def rule_error(ks: dict[int, int], rule_id: int) -> int:
+    """Error de elegir ``rule_id`` (F2C §4.3): K_elegida − K_mínimo entre las 12. No es binario;
+    si varias reglas empatan en el mínimo, todas cuestan 0."""
+    return int(ks[rule_id]) - int(min(ks.values()))

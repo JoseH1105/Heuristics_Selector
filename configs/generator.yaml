@@ -23,11 +23,19 @@ os_tolerance:
 #          una fracción f del objetivo, y el paso 4 lo completa. f elegido por medición (barrido con
 #          15-30 instancias por celda) para que la tasa de rechazo sea < 50 % en n = 50 y n = 100.
 #          Con la Tabla 5 en CH o BN el rechazo de la capa ampliada llegaba al 60-97 %.
+# `auto` (por defecto desde F2C §3.3): S = 1 + f * OS_objetivo * (n - 1) para cualquier n. Es el
+#          único modo que admite n continuo, porque la Tabla 5 solo da valores para 20, 50 y 100.
+#          f elegido por medición (barrido con 15-30 instancias por celda) para que la tasa de
+#          rechazo sea < 50 % en n = 50 y n = 100.
+# `table5`: comportamiento anterior a F2C, se conserva para reproducir los resultados previos.
+#          Usa la Tabla 5 en las estructuras de `table5_structures` sin cadenas sembradas y con un
+#          OS objetivo a `table5_margin` o más de los límites (K-1)/(n-1) y (n - n/K)/(n-1); `auto`
+#          en el resto. Con la Tabla 5 en CH o BN el rechazo llegaba al 60-97 %.
 stages:
   mode: auto
   anchor_os_fraction: {mixed: 0.9, chain: 0.9, bottleneck: 0.3}
   min_stages: 3
-  fixed: {20: 6, 50: 11, 100: 17}    # Tabla 5 (§6.2)
+  fixed: {20: 6, 50: 11, 100: 17}    # Tabla 5 (§6.2), solo con mode: table5
   table5_structures: [mixed]
   table5_margin: 0.05
 
@@ -39,8 +47,14 @@ max_attempts: 500             # intentos por instancia antes de declarar la celd
 structures:
   chain_min_share_core: 0.40          # CH: al menos 40 % de tareas en cadenas (§8)
   bottleneck:
-    min_degree: {20: 4, default: 8}   # BN: grado mínimo 8 (4 para n = 20) (§8)
-    degree_range: {20: [4, 8], default: [8, 14]}   # capa ampliada y núcleo; grado medio real 5-14
+    # Con n continuo (F2C §3.3) el rango de grado se interpola linealmente entre las anclas del
+    # artículo (§8): 4-8 en n = 20 y 8-14 desde n = 50; fuera de las anclas se mantiene constante.
+    # Es la opción que da más valores de grado distintos a lo largo del rango de n. El grado mínimo
+    # exigido en la verificación es el extremo inferior del rango interpolado.
+    degree_interpolate: true
+    degree_anchors: {20: [4, 8], 50: [8, 14]}
+    min_degree: {20: 4, default: 8}   # solo con degree_interpolate: false
+    degree_range: {20: [4, 8], default: [8, 14]}   # solo con degree_interpolate: false
     share_range: [0.01, 0.06]         # número de cuellos de botella: 1 %-6 % de las tareas, mínimo 1
 
 # Tiempos de tarea (§5.2 y §8): enteros en [0,02c; c]; fuera del intervalo se vuelve a sortear.
@@ -51,7 +65,8 @@ times:
   pb: {mean: 0.10, sd: 0.15}   # forma de §8; desviación = supuesto (contrastar con el conjunto público)
   pm: {mean: 0.50, sd: 0.05}   # media de §8; desviación = supuesto (contrastar con el conjunto público)
 
-# Capa ampliada (F2B §4.2)
+# Capa ampliada (F2B §4.2). Las familias de experimentos (F2C §3) viven en configs/experiments/
+# y toman de aquí los valores que no fijan ellas.
 extended:
   structure_weights: {mixed: 0.428571, chain: 0.285714, bottleneck: 0.285714}  # proporción del núcleo (3/7, 2/7, 2/7)
   os_range: {mixed: [0.20, 0.90], chain: [0.20, 0.60], bottleneck: [0.20, 0.60]}

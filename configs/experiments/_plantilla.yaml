@@ -1,0 +1,39 @@
+# Plantilla de familia de experimentos (F2C §3).
+# Cada factor admite tres formas:
+#   {fixed: valor}                     valor constante
+#   {range: [min, max]}                uniforme; entero si el factor es entero (n, grado, c)
+#   {choice: [a, b], weights: [1, 2]}  elección con pesos (opcional)
+# Un escalar suelto equivale a {fixed: valor}.
+
+family: PLANTILLA          # identificador; entra en el instance_id (gen-v1-{family}-{índice})
+instances: 1000            # número de instancias de la familia
+
+n: {range: [20, 50]}       # número de tareas
+os: {fixed: 0.6}           # order strength objetivo (se guarda también el medido)
+structure: {choice: [mixed, chain, bottleneck], weights: [3, 2, 2]}
+time_dist: {fixed: bm}     # pb | bm | pm
+
+# Opcionales: si se omiten, se usan los valores de configs/generator.yaml
+# chain_share: {range: [0.40, 0.60]}        # fracción de tareas en cadenas
+# bottleneck_share: {range: [0.01, 0.06]}   # número de cuellos de botella como fracción de n
+# bottleneck_degree: {range: [8, 14]}       # grado de cada cuello de botella
+
+# Tiempo de ciclo (§3.6)
+# Opción A (por defecto): un grafo, varios c. Los tiempos se sortean con `reference` y la
+# instancia se evalúa con cada valor de `values`. La unidad de evaluación es el par (instancia, c).
+# `reference` no puede superar al menor de `values`, para que t_i <= c en todos ellos.
+cycle_time:
+  mode: reference
+  reference: 1000
+  values: [1000, 1200, 1500]
+# Opción B: c se sortea por instancia y los tiempos se generan en unidades absolutas con ese c.
+# cycle_time: {mode: generation, choice: [1000, 1200, 1500]}
+
+# Extensión (§3.4 y §3.5): valores fuera de los rangos del artículo (OS fuera de 0,2-0,9, o
+# 0,2-0,6 en CH y BN) o parámetros de la distribución de tiempos modificados. Sin
+# `extension: true` la familia se rechaza al cargarla.
+# extension: true
+# time_params:
+#   bm: {low_mean: {range: [0.08, 0.12]}, high_mean: {range: [0.45, 0.55]}}
+
+notes: Plantilla de referencia; no se genera.

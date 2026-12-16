@@ -74,6 +74,40 @@ class Instance:
         return ceil_div(self.total_time, self.cycle_time)
 
     @cached_property
+    def lb2(self) -> int:
+        """LB2 = |{i : t_i > c/2}| + ⌈|{i : t_i = c/2}| / 2⌉.
+
+        Dos tareas con t_i > c/2 no caben en la misma estación; las de t_i = c/2 caben de dos
+        en dos. Se usa junto con LB1 para declarar "óptimo demostrado" (F2C §4.2): K = máx(LB1, LB2)
+        prueba que no hay solución con menos estaciones.
+        """
+        c = self.cycle_time
+        above = sum(1 for t in self.times if 2 * t > c)
+        equal = sum(1 for t in self.times if 2 * t == c)
+        return above + ceil_div(equal, 2)
+
+    @cached_property
+    def lb(self) -> int:
+        """Mejor cota inferior disponible: máx(LB1, LB2)."""
+        return max(self.lb1, self.lb2)
+
+    def with_cycle_time(self, cycle_time: int, suffix: bool = True) -> "Instance":
+        """Misma instancia (grafo y tiempos) con otro tiempo de ciclo (F2C §3.6, opción A).
+
+        El par (instancia, c) es la unidad de evaluación: el grafo y los tiempos no cambian,
+        solo c, así que cambian t/c, LB1, LB2 y, con ellos, K. ``meta`` conserva el origen y
+        anota el c de referencia.
+        """
+        cycle_time = int(cycle_time)
+        if cycle_time == self.cycle_time:
+            return self
+        iid = f"{self.instance_id}-c{cycle_time}" if suffix else self.instance_id
+        meta = dict(self.meta)
+        meta["cycle_time_reference"] = meta.get("cycle_time_reference", self.cycle_time)
+        meta["base_instance_id"] = meta.get("base_instance_id", self.instance_id)
+        return Instance(iid, self.n, cycle_time, self.times, self.precedences, meta)
+
+    @cached_property
     def full_mask(self) -> int:
         """Máscara con las n tareas (bits 1..n)."""
         return (1 << (self.n + 1)) - 2

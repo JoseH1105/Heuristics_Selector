@@ -1,0 +1,14 @@
+# Familia E3 (acordada en la reunión del 16-12-2026): n fijo, OS en el tramo alto.
+family: E3
+instances: 1000
+n: {fixed: 50}
+os: {range: [0.6, 0.9]}
+structure: {fixed: mixed}
+time_dist: {fixed: bm}
+cycle_time:
+  mode: reference
+  reference: 1000
+  values: [1000, 1200, 1500]
+notes: >
+  OS alto: los grafos se acercan a la cadena en serie y crece la fracción de instancias en que
+  las 12 reglas empatan (§3.4). Misma nota que E2 sobre la distribución de tiempos.

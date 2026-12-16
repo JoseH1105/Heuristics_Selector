@@ -104,7 +104,8 @@ def cocktail_table(instances: list[Instance]) -> pd.DataFrame:
     for inst in instances:
         res = run_cocktail(inst)
         row = {"instance_id": inst.instance_id, "n": inst.n, "cell": inst.meta.get("cell_id", ""),
-               "LB1": inst.lb1, "K_cocktail": res["K_min"], "n_best": len(res["best_rules"])}
+               "LB1": inst.lb1, "K_cocktail": res["K_min"], "n_min_k": len(res["min_k_rules"]),
+               "proven_optimal": res["proven_optimal"], "LB2": inst.lb2}
         row.update({f"K_r{r}": res["K"][r] for r in RULE_IDS})
         rows.append(row)
     return pd.DataFrame(rows)
@@ -118,12 +119,13 @@ def discrimination(perf: pd.DataFrame) -> pd.DataFrame:
         sbs = int(means.idxmin()[3:])
         rows.append({
             "cell": cell, "instances": len(g),
-            "tie_all_pct": 100.0 * (g["n_best"] == 12).mean(),
+            "tie_all_pct": 100.0 * (g["n_min_k"] == 12).mean(),
+            "proven_optimal_pct": 100.0 * g["proven_optimal"].mean(),
             "sbs_rule": f"R{sbs}", "K_sbs": means.min(), "K_cocktail": g["K_cocktail"].mean(),
             "gap_sbs_cocktail": means.min() - g["K_cocktail"].mean(),
             "pct_other_beats_sbs": 100.0 * (g["K_cocktail"] < g[f"K_r{sbs}"]).mean(),
-            "mean_opt_set_size": g["n_best"].mean(),
-            "flag_tie_gt_90": bool((g["n_best"] == 12).mean() > 0.9),
+            "mean_min_k_set_size": g["n_min_k"].mean(),
+            "flag_tie_gt_90": bool((g["n_min_k"] == 12).mean() > 0.9),
         })
     return pd.DataFrame(rows)
 
@@ -302,7 +304,9 @@ def write_report(path: Path, ctx: dict) -> None:
           md_table(perf_n),
           "\n## 4. Discriminación entre reglas por celda\n",
           "SBS de la celda = regla con menor K promedio en la celda. Se marca la celda si el empate total "
-          "(las 12 reglas con el mismo K) supera el 90 %.\n",
+          "(las 12 reglas con el mismo K) supera el 90 %. `mean_min_k_set_size` es el número medio de "
+          "reglas que alcanzan el menor K; no es un conjunto óptimo del problema (F2C §4.2), solo el "
+          "mínimo entre las 12. `proven_optimal_pct` es la fracción en que ese mínimo iguala máx(LB1, LB2).\n",
           md_table(disc),
           "\n## 5. Cobertura de la capa ampliada\n",
           md_table(cov), "\nTasa de rechazo en la capa ampliada por tamaño y estructura:\n", md_table(cov_rej),

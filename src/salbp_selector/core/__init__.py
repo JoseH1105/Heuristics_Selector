@@ -1,6 +1,6 @@
 """F2A: instancia, lectura/escritura, 12 reglas, motor constructivo y *rollout*."""
 
-from .engine import Policy, Solution, complete_k, run, run_cocktail, run_rule, step
+from .engine import Policy, Solution, complete_k, rule_error, run, run_cocktail, run_rule, step
 from .instance import Instance, iter_bits, mask_of
 from .io import load_instance, save_instance, validate_instance
 from .rollout import DecisionRecord, completions, run_rollout
@@ -12,5 +12,5 @@ __all__ = [
     "ConstructionState", "DEFAULT_TIEBREAK", "DecisionRecord", "Instance", "Policy", "RULES",
     "RULE_IDS", "Solution", "TIEBREAKS", "complete_k", "completions", "initial_state", "iter_bits",
     "load_instance", "mask_of", "pick", "picks", "run", "run_cocktail", "run_rollout", "run_rule",
-    "save_instance", "step", "validate_instance", "verify_solution",
+    "rule_error", "save_instance", "step", "validate_instance", "verify_solution",
 ]

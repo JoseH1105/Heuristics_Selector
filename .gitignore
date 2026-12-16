@@ -10,10 +10,12 @@ __pycache__/
 data/raw/*
 data/processed/*
 data/external/*
+data/perf/*
 runs/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
 !data/external/.gitkeep
+!data/perf/.gitkeep
 !runs/.gitkeep
 
 # Salidas temporales

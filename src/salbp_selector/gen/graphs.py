@@ -390,6 +390,9 @@ def graph_measures(n: int, arcs) -> dict:
         "mean_out_degree": float(np.mean(non_snk)) if non_snk else 0.0,
         "max_in_degree": max(indeg, default=0),
         "max_out_degree": max(outdeg, default=0),
+        # "Max task degree" de Otto et al.: máximo de (entrada + salida) por tarea, no el máximo
+        # de cada grado por separado (verificado contra las medidas publicadas, F2C §2.2).
+        "max_task_degree": max((a + b for a, b in zip(indeg, outdeg)), default=0),
         "n_stages": max(lev[1:], default=0),
         "n_sources": sum(1 for d in indeg if d == 0),
         "n_sinks": sum(1 for d in outdeg if d == 0),

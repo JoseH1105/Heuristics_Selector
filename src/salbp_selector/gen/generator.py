@@ -51,7 +51,7 @@ DEFAULT_CONFIG: dict = {
     "stages": {"mode": "auto",
                "anchor_os_fraction": {"mixed": 0.9, "chain": 0.9, "bottleneck": 0.3},
                "min_stages": 3,
-               "fixed": {20: 6, 50: 11, 100: 17},  # Tabla 5 del artículo
+               "fixed": {20: 6, 50: 11, 100: 17},  # Tabla 5 del artículo (solo con mode: table5)
                "table5_structures": ["mixed"],
                "table5_margin": 0.05},
     "max_direct_successors": None,
@@ -60,6 +60,8 @@ DEFAULT_CONFIG: dict = {
     "structures": {
         "chain_min_share_core": 0.40,
         "bottleneck": {
+            "degree_interpolate": True,
+            "degree_anchors": {20: [4, 8], 50: [8, 14]},
             "min_degree": {20: 4, "default": 8},
             "degree_range": {20: [4, 8], "default": [8, 14]},
             "share_range": [0.01, 0.06],
@@ -123,17 +125,20 @@ def n_stages_for(n: int, os_target: float, cfg: dict, structure: str = "mixed",
                  seeded_chains: bool = False) -> int:
     """Número de etapas.
 
-    - ``fixed`` (Tabla 5 del artículo: 6, 11 y 17 etapas para n = 20, 50 y 100) se usa en el modo
-      por defecto del artículo: estructura en ``table5_structures``, sin cadenas sembradas y con un
-      OS objetivo que no sea extremo para ese K (§6.2).
-    - En los demás casos, modo ``auto``: S = 1 + f·OS·(n − 1). En un bosque de anclaje con etapas
-      de igual tamaño el OS vale (S − 1)/(n − 1), así que el anclaje deja el OS en una fracción f
-      del objetivo y el paso 4 tiene margen para llegar a él. ``f`` puede darse por estructura.
+    - Modo ``auto`` (por defecto desde F2C §3.3, para que n pueda tomar cualquier valor del rango):
+      S = 1 + f·OS·(n − 1). En un bosque de anclaje con etapas de igual tamaño el OS vale
+      (S − 1)/(n − 1), así que el anclaje deja el OS en una fracción f del objetivo y el paso 4
+      tiene margen para llegar a él. ``f`` puede darse por estructura.
+    - Modo ``table5`` (comportamiento anterior, se conserva para reproducir resultados previos):
+      la Tabla 5 del artículo (6, 11 y 17 etapas para n = 20, 50 y 100) cuando la estructura está
+      en ``table5_structures``, no hay cadenas sembradas y el OS objetivo no es extremo para ese K
+      (§6.2); ``auto`` en el resto de casos. Con n fuera de {20, 50, 100} la tabla no aplica, así
+      que el modo ``auto`` es el único que admite n continuo.
     """
     st = cfg["stages"]
     fixed = st.get("fixed") or {}
     val = fixed.get(n, fixed.get(str(n)))
-    if val and not seeded_chains:
+    if st.get("mode", "auto") == "table5" and val and not seeded_chains:
         k = int(val)
         # Tabla 5 solo se usa si el OS objetivo no es extremo para ese K (§6.2): con etapas de
         # tamaño uniforme, el anclaje da OS ≈ (K−1)/(n−1) y el máximo es ≈ (n − n/K)/(n − 1).
@@ -150,8 +155,36 @@ def n_stages_for(n: int, os_target: float, cfg: dict, structure: str = "mixed",
     return int(min(n, max(st.get("min_stages", 3), s)))
 
 
+def bottleneck_degree_range(n: int, cfg: dict) -> tuple[int, int]:
+    """Rango de grado de los cuellos de botella para ``n`` tareas.
+
+    El artículo fija 4-8 en n = 20 y 8-14 desde n = 50 (§8). Con n continuo (F2C §3.3) hace falta
+    un valor para los n intermedios: con ``degree_interpolate`` los extremos del rango se
+    interpolan linealmente entre las anclas (20 → 4-8, 50 → 8-14) y se mantienen constantes fuera
+    de ellas. Es la opción que da más valores de grado distintos a lo largo del rango de n.
+    """
+    bcfg = cfg["structures"]["bottleneck"]
+    anchors = bcfg.get("degree_anchors")
+    if bcfg.get("degree_interpolate", False) and anchors:
+        pts = sorted((int(k), (int(v[0]), int(v[1]))) for k, v in anchors.items())
+        if n <= pts[0][0]:
+            return pts[0][1]
+        if n >= pts[-1][0]:
+            return pts[-1][1]
+        for (n0, (lo0, hi0)), (n1, (lo1, hi1)) in zip(pts, pts[1:]):
+            if n0 <= n <= n1:
+                w = (n - n0) / (n1 - n0)
+                return int(round(lo0 + w * (lo1 - lo0))), int(round(hi0 + w * (hi1 - hi0)))
+    lo, hi = _by_size(bcfg["degree_range"], n)
+    return int(lo), int(hi)
+
+
 def bottleneck_min_degree(n: int, cfg: dict) -> int:
-    return int(_by_size(cfg["structures"]["bottleneck"]["min_degree"], n))
+    """Grado mínimo que debe alcanzar al menos un cuello de botella: extremo inferior del rango."""
+    bcfg = cfg["structures"]["bottleneck"]
+    if bcfg.get("degree_interpolate", False) and bcfg.get("degree_anchors"):
+        return bottleneck_degree_range(n, cfg)[0]
+    return int(_by_size(bcfg["min_degree"], n))
 
 
 # ============================================================================= celdas
@@ -161,16 +194,19 @@ class CellSpec:
     os_target: float
     structure: str  # "chain" | "bottleneck" | "mixed"
     time_dist: str  # "pb" | "bm" | "pm"
-    layer: str = "core"  # "core" | "extended"
+    layer: str = "core"  # "core" | "extended" | "family"
     chain_share: float | None = None
     n_bottlenecks: int | None = None
     bottleneck_degree: int | None = None
     cycle_time: int = 1000
+    family: str | None = None  # identificador de la familia (F2C §3)
 
     @property
     def cell_id(self) -> str:
-        """Identificador de celda para estratificar (núcleo) o agrupar (ampliada)."""
+        """Identificador de celda para estratificar (núcleo), agrupar (ampliada) o de familia."""
         code = STRUCTURE_CODE[self.structure]
+        if self.layer == "family":
+            return f"fam-{self.family}"
         if self.layer == "core":
             return f"n{self.n}-os{int(round(self.os_target * 10)):02d}-{code}-{self.time_dist}"
         return f"ext-n{self.n}-{code}-{self.time_dist}"
@@ -215,7 +251,7 @@ def _sample_bottlenecks(n: int, rng: np.random.Generator, cfg: dict) -> tuple[in
     s_lo, s_hi = bcfg["share_range"]
     k_lo = max(1, math.ceil(s_lo * n - 1e-9))
     k_hi = max(k_lo, math.floor(s_hi * n + 1e-9))
-    d_lo, d_hi = _by_size(bcfg["degree_range"], n)
+    d_lo, d_hi = bottleneck_degree_range(n, cfg)
     return int(rng.integers(k_lo, k_hi + 1)), int(rng.integers(d_lo, d_hi + 1))
 
 
@@ -231,6 +267,8 @@ def _resolve_structure(cell: CellSpec, rng: np.random.Generator, cfg: dict) -> C
 
 
 def instance_id_for(cell: CellSpec, index: int, version: int = GENERATOR_VERSION) -> str:
+    if cell.layer == "family":
+        return f"gen-v{version}-{cell.family}-{index:06d}"
     if cell.layer == "core":
         code = STRUCTURE_CODE[cell.structure]
         os_code = f"{int(round(cell.os_target * 10)):02d}"
@@ -240,7 +278,7 @@ def instance_id_for(cell: CellSpec, index: int, version: int = GENERATOR_VERSION
 
 def derive_seed(master_seed: int, layer: str, cell_index: int, index: int, purpose: int = 0) -> int:
     """Semilla de 32 bits derivada con ``SeedSequence`` (independiente de la máquina)."""
-    layer_code = 0 if layer == "core" else 1
+    layer_code = {"core": 0, "extended": 1, "family": 2}.get(layer, 1)
     ss = np.random.SeedSequence(int(master_seed), spawn_key=(layer_code, int(cell_index), int(index), purpose))
     return int(ss.generate_state(1, dtype=np.uint32)[0])
 
@@ -265,9 +303,11 @@ def check_cell(cell: CellSpec, measures: dict, cfg: dict) -> str | None:
 
 # ========================================================================== generar
 def generate(cell: CellSpec, seed: int, config: dict | None = None, index: int = 0,
-             skip_hashes: set[str] | None = None) -> Instance:
+             skip_hashes: set[str] | None = None, instance_id: str | None = None) -> Instance:
     """Genera una instancia de la celda. Reintenta con ``seed + k`` si la instancia no cumple
-    la celda o ya existe (``skip_hashes``)."""
+    la celda o ya existe (``skip_hashes``).
+
+    ``instance_id`` permite imponer el identificador (lo usan las familias, F2C §3.2)."""
     cfg = resolve_config(config)
     rejections: Counter = Counter()
     max_attempts = int(cfg["max_attempts"])
@@ -308,8 +348,8 @@ def generate(cell: CellSpec, seed: int, config: dict | None = None, index: int =
         if any(t < t_lo or t > t_hi for t in times):
             rejections["times_out_of_range"] += 1
             continue
-        inst = Instance(instance_id_for(cell, index, int(cfg["version"])), cell.n, cell.cycle_time,
-                        tuple(times), tuple(graph.arcs))
+        iid = instance_id or instance_id_for(cell, index, int(cfg["version"]))
+        inst = Instance(iid, cell.n, cell.cycle_time, tuple(times), tuple(graph.arcs))
         if validate_instance(inst):
             rejections["invalid_instance"] += 1
             continue
@@ -323,6 +363,7 @@ def generate(cell: CellSpec, seed: int, config: dict | None = None, index: int =
             "generator_version": int(cfg["version"]),
             "layer": cell.layer,
             "cell_id": cell.cell_id,
+            "family": cell.family,
             "seed": s,
             "base_seed": int(seed),
             "attempts": attempt + 1,
@@ -384,6 +425,7 @@ def cell_from_meta(meta: dict, n: int, cycle_time: int = 1000) -> CellSpec:
         layer=meta["layer"], chain_share=meta.get("chain_share_target"),
         n_bottlenecks=meta.get("n_bottlenecks_target"),
         bottleneck_degree=meta.get("bottleneck_degree_target"), cycle_time=cycle_time,
+        family=meta.get("family"),
     )
 
 
