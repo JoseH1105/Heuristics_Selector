@@ -163,58 +163,58 @@ Cuando dos tareas empatan en prioridad, gana la de menor número.
 Abre la [versión web](https://joseh1105.github.io/Heuristics_Selector/) o ejecútala en local (ver
 *Instalación*).
 
-### Generar
+La app tiene dos flujos, y el panel izquierdo lo pregunta en el primer paso:
 
-El panel izquierdo tiene tres pasos:
+| Modo | Para qué |
+|---|---|
+| **Una instancia** | Generas una sola, con todos los factores fijos, y la miras por dentro |
+| **Familia** | Defines qué factores quedan fijos y cuáles varían, generas varias de golpe y ves el conjunto |
+| **Cargar archivo** | Abres una instancia que ya existe (`.json`, `.alb` o `.IN2`) y la analizas igual |
 
-1. **Origen.** *Generar* una instancia nueva o *Cargar archivo* (`.json`, `.alb` o `.IN2`).
-2. **Celda.** Capa (núcleo o ampliada), tamaño, estructura, order strength y distribución de tiempos.
-   En la capa ampliada puedes sortear la celda o fijar cada parámetro con deslizadores.
-3. **Semilla.** Escribe una o pulsa *Al azar*. Luego pulsa *Generar instancia*.
+El panel izquierdo es siempre la misma secuencia: **1** qué generar · **2** parámetros · **3** semilla
+(y, en familia, cuántas instancias) · **4** generar. Cada control tiene un «?» que explica qué cambia
+en la instancia si lo mueves y qué significa cada opción.
 
-Si quieres ver la app sin elegir nada, usa *Probar con un ejemplo*.
+### Una instancia
 
-### Leer el resultado
-
-Arriba aparece el identificador de la instancia y unas etiquetas verdes o rojas que dicen si cumple su
-celda: OS dentro de la tolerancia, estructura pedida, tiempos en rango y grafo válido. Debajo, ocho
-tarjetas resumen la instancia: tareas, order strength (con una barra que marca la tolerancia), estaciones
-del cóctel frente a LB1, etapas, tareas en cadena, cuellos de botella, grado medio y tiempo medio.
-
-### Pestañas
+Arriba aparece el identificador y unas etiquetas verdes o rojas que dicen si cumple su celda: OS dentro
+de la tolerancia, estructura pedida, tiempos en rango y grafo válido. Debajo, ocho tarjetas con tareas,
+order strength (con una barra que marca la tolerancia), estaciones del cóctel frente a LB1 y LB2,
+etapas, tareas en cadena, cuellos de botella, grado medio y tiempo medio. Y cinco pestañas:
 
 | Pestaña | Para qué sirve |
 |---|---|
-| Grafo | Ver el grafo por etapas. Colorea los nodos por estructura, por tiempo o por la estación que les asigna una regla. Con *Resaltar una tarea* se marcan sus predecesoras en azul y sus sucesoras en ámbar |
+| Grafo | El grafo por etapas. Colorea los nodos por estructura, por tiempo o por la estación que les asigna una regla. Con *Resaltar una tarea* se marcan sus predecesoras en azul y sus sucesoras en ámbar |
 | Tareas | Tabla con tiempo, etapa, predecesoras, sucesoras y los atributos que usan las reglas (NS, NSI, PP, CI, CS, holgura). Se puede filtrar y descargar en CSV |
-| Tiempos | Histograma de t_i/c y los datos básicos: suma, mínimo, máximo, tareas mayores que c/2 y LB1 |
-| Heurísticas | K de cada regla frente a LB1, botón para ejecutar el rollout y la asignación por estación de la regla que elijas, con la carga de cada estación |
-| Lote | Genera varias instancias de la misma celda o familia, las resuelve con las 12 reglas y las descarga todas en un `.zip` |
-| Resultados | Lo que sale del lote: las 12 reglas comparadas, la tendencia según el factor que se dejó variable y la lista de instancias, desde la que se abre cualquiera en el visualizador |
+| Tiempos | Histograma de t_i/c y los datos básicos: suma, mínimo, máximo, tareas mayores que c/2, LB1 y LB2 |
+| Heurísticas | K de cada regla frente a LB1, el rollout y la asignación por estación de la regla que elijas, con la carga de cada estación |
 | Exportar | Descarga la instancia en JSON o `.alb`. En local también puede guardarla en una carpeta del proyecto |
 
-#### De una instancia a una familia
+Si la instancia trae varios tiempos de ciclo, un selector arriba cambia con cuál se evalúa: el grafo y
+los tiempos no cambian, pero sí t/c, LB1, LB2 y K.
 
-En modo familia, *Generar instancia* da **una** instancia sorteada (la nº 0) y se mira en las pestañas
-de siempre. La familia entera se ve en **Lote** y **Resultados**: la nº 0 del lote es esa misma
-instancia, así que se puede ir del detalle al conjunto y volver.
+### Una familia
 
-La pestaña Resultados responde tres preguntas:
+*Generar familia* produce las instancias y las resuelve con las 12 reglas en un solo paso: una familia
+se mira en conjunto, no de una en una. La cabecera resume el lote (instancias, pares (instancia, c),
+semilla y tasa de rechazo) y cuatro tarjetas dan el SBS, el K medio del cóctel, el empate total y el
+óptimo demostrado. Y cuatro pestañas:
 
-| Gráfica | Qué contesta |
+| Pestaña | Qué contesta |
 |---|---|
-| Las 12 reglas en el lote | Cuántas estaciones usa cada regla de media, cuántas de más frente a la mejor (y en el peor caso) y en qué fracción de los pares acierta sola |
-| Tendencia según lo que se dejó variable | Cómo cambian el error y el acierto de cada regla a lo largo del factor en rango. **Si dos líneas se cruzan, la regla que conviene cambia con ese factor**: es justo la señal que el selector tiene que aprender |
-| Instancias del lote | Una fila por par (instancia, c); al elegir una se abre en el visualizador sin perder el lote |
+| Las 12 reglas | Cuántas estaciones usa cada regla de media, cuántas de más frente a la mejor (y en el peor caso) y en qué fracción de los pares acierta sola |
+| Tendencia | Cómo cambian el error y el acierto de cada regla a lo largo del factor que dejaste en rango. **Si dos líneas se cruzan, la regla que conviene cambia con ese factor**: es justo la señal que el selector tiene que aprender |
+| Instancias | Una fila por par (instancia, c). Al elegir una, debajo se despliega esa instancia entera: su grafo, sus tareas, sus tiempos y sus 12 reglas |
+| Exportar | Todo el lote en un único `.zip`, más el manifiesto y el YAML de la familia |
 
 El error (K de la regla − menor K entre las 12) y la frecuencia de acierto son comparables entre
 tramos; K a secas no lo es, porque depende sobre todo del tamaño y de la distribución de tiempos de
 cada instancia. Por eso la primera gráfica de la tendencia muestra la dificultad (K del cóctel y LB1)
-como contexto y las otras dos el comportamiento de las reglas.
+como contexto, y las otras dos el comportamiento de las reglas.
 
-Todo el lote se descarga en un único `.zip`: instancias, manifiesto, tabla de desempeño por par
-(instancia, c), resumen por instancia y por regla, el YAML de la familia y un LEEME. El YAML sirve tal
-cual para repetir el lote completo desde la línea de comandos.
+El `.zip` trae las instancias, el manifiesto, la tabla de desempeño por par (instancia, c), el resumen
+por instancia y por regla, el YAML de la familia y un LEEME. El YAML sirve tal cual para repetir la
+familia completa desde la línea de comandos.
 
 ## Instalación local
 
