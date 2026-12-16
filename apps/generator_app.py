@@ -82,6 +82,175 @@ DIST_HELP = {
 }
 CORE_OS = {"mixed": [0.2, 0.6, 0.9], "chain": [0.2, 0.6], "bottleneck": [0.2, 0.6]}
 
+# ------------------------------------------------------------------------------- ayudas
+# Cada ayuda dice qué cambia en la instancia al mover el factor y qué significa cada opción.
+HELP = {
+    "unit": (
+        "**Celda** — todos los factores fijos: cada instancia sale de la misma combinación.\n\n"
+        "**Familia** — cada factor fijo o en rango. *Generar instancia* te da una sola instancia "
+        "sorteada de la familia (la nº 0) para mirarla en detalle; la pestaña **Lote** genera el "
+        "conjunto, que es donde se ve la familia: K de las 12 reglas, empates y SBS."
+    ),
+    "layer": (
+        "**Núcleo** — las 63 celdas del conjunto de referencia: n, OS y distribución en los valores "
+        "exactos del artículo.\n\n"
+        "**Ampliada** — los mismos factores con valores intermedios dentro de esos rangos: más "
+        "variedad sin salirse del artículo."
+    ),
+    "ext_mode": (
+        "**Aleatorios** — la semilla sortea también la celda dentro de los rangos de la capa "
+        "ampliada.\n\n"
+        "**Manuales** — tú fijas n, estructura, OS y distribución; la semilla solo sortea el grafo "
+        "y los tiempos."
+    ),
+    "n": (
+        "**Qué cambia:** el tamaño de la instancia. Más tareas significan más estaciones, más "
+        "puntos donde las reglas pueden discrepar y más tiempo de cálculo del cóctel y del "
+        "rollout.\n\n"
+        "- **20** — el grafo entero se ve de un vistazo y resuelve al instante.\n"
+        "- **50** — tamaño de referencia del conjunto público.\n"
+        "- **100** — el más exigente de los tres."
+    ),
+    "os": (
+        "**Qué cambia:** la fracción de pares de tareas ligados por precedencia, directa o "
+        "indirecta. Al subir el OS el grafo se encadena: en cada paso quedan menos tareas "
+        "disponibles para elegir, así que las 12 reglas coinciden más y la instancia se vuelve "
+        "fácil.\n\n"
+        "- **0,2** — grafo ancho, muchas tareas disponibles a la vez: es donde más se diferencian "
+        "las reglas.\n"
+        "- **0,6** — intermedio, el valor de referencia.\n"
+        "- **0,9** — casi una cadena en serie: las 12 reglas empatan casi siempre. Solo aplica a "
+        "MIXED."
+    ),
+    "structure": (
+        "**Qué cambia:** cómo se reparten los arcos, con el mismo OS.\n\n"
+        "- **MIXED** — sin requisito: etapas y arcos al azar.\n"
+        "- **CH** — al menos el 40 % de las tareas en cadenas: tramos con una sola predecesora y "
+        "una sola sucesora, que se arrastran casi en bloque y quitan libertad para ordenar.\n"
+        "- **BN** — cuellos de botella: tareas que reúnen varias ramas y abren otras tantas, así "
+        "que obligan a terminar un grupo antes de seguir. Grado ≥ 8 (≥ 4 con n = 20)."
+    ),
+    "dist": (
+        "**Qué cambia:** cómo de largas son las tareas respecto al ciclo c y, con ello, cuántas "
+        "caben por estación.\n\n"
+        "- **PB** (pico inferior) — casi todas cortas, alrededor de 0,11c: caben muchas por "
+        "estación y K sale bajo.\n"
+        "- **BM** (bimodal) — 85 % cortas y 15 % cerca de 0,5c: la mezcla deja huecos difíciles de "
+        "llenar y es donde más se nota la regla.\n"
+        "- **PM** (pico central) — casi todas cerca de 0,5c: entran de dos en dos por estación, "
+        "K sale alto y las reglas empatan mucho."
+    ),
+    "chain_share": (
+        "**Qué cambia:** cuántas tareas quedan dentro de cadenas. Cuantas más, menos libertad hay "
+        "para ordenar, porque la cadena se arrastra entera.\n\n"
+        "El conjunto de referencia pide al menos 0,40 en las celdas CH."
+    ),
+    "bn_share": (
+        "**Qué cambia:** cuántos cuellos de botella hay, como fracción de n. Cada uno concentra el "
+        "grafo: hay que terminar sus ramas de entrada antes de abrir las de salida.\n\n"
+        "El artículo usa entre el 1 % y el 6 % de las tareas."
+    ),
+    "bn_degree": (
+        "**Qué cambia:** cuántas ramas reúne y abre cada cuello de botella (entradas más salidas). "
+        "A mayor grado, más tareas quedan bloqueadas detrás de él.\n\n"
+        "Por defecto el rango se interpola con n: 4-8 en n = 20 y 8-14 desde n = 50."
+    ),
+    "cycle_mode": (
+        "**Qué cambia:** cómo entra el tiempo de ciclo c, que es la capacidad de cada estación.\n\n"
+        "- **A · varios c** — los tiempos se sortean una vez y la misma instancia se evalúa con "
+        "cada c. El grafo y los tiempos no cambian; sí t/c, LB1, LB2 y K. La unidad de evaluación "
+        "pasa a ser el par (instancia, c).\n"
+        "- **B · c sorteado** — se sortea un c por instancia y los tiempos se generan con él. "
+        "Cambia la proporción de tareas largas respecto al ciclo."
+    ),
+    "cycle_values": (
+        "**Qué cambia:** la capacidad de cada estación. Al subir c caben más tareas por estación, "
+        "así que K baja y las reglas empatan más.\n\n"
+        "Cada valor que marques añade un par (instancia, c) al lote, sobre el mismo grafo."
+    ),
+    "cycle_gen": (
+        "**Qué cambia:** la capacidad de cada estación. Aquí los tiempos se generan con el c "
+        "sorteado, así que la dificultad relativa no cambia tanto como en el modo A: lo que cambia "
+        "es la proporción de tareas largas respecto al ciclo."
+    ),
+    "factor_kind": (
+        "**Fijo** — el mismo valor en todas las instancias de la familia.\n\n"
+        "**Rango** — se sortea un valor distinto por instancia, uniforme dentro del rango. Es lo "
+        "que permite ver qué cambia en los resultados cuando ese factor se mueve."
+    ),
+    "family_name": (
+        "Identificador de la familia. Entra en el instance_id (`gen-v1-{familia}-{índice}`) y da "
+        "nombre a los archivos que exportes."
+    ),
+    "family_structs": (
+        "**Qué cambia:** con una sola estructura, todas las instancias la comparten. Con varias, "
+        "cada instancia sortea la suya con pesos iguales, así que la familia mezcla tipos de grafo."
+    ),
+    "family_dists": (
+        "**Qué cambia:** con una sola distribución todas las instancias la comparten; con varias, "
+        "cada instancia sortea la suya, así que la familia mezcla instancias fáciles y difíciles."
+    ),
+    "family_instances": (
+        "Cuántas instancias define la familia. Se usa en el YAML que exportas y en el manifiesto. "
+        "El tamaño del lote se elige aparte, en la pestaña **Lote**."
+    ),
+    "seed": (
+        "**Qué cambia:** todo el sorteo (la celda de la familia, el grafo y los tiempos). Los "
+        "mismos factores con la misma semilla dan siempre la misma instancia, en cualquier "
+        "equipo.\n\n"
+        "En modo familia es la semilla maestra: la instancia nº k del lote sale siempre igual."
+    ),
+    "generate": (
+        "Una sola instancia. En modo familia es la nº 0 de la familia: la misma que encabeza el "
+        "lote con esta semilla."
+    ),
+    "c_eval": (
+        "**Qué cambia:** solo la capacidad de cada estación. El grafo y los tiempos son los "
+        "mismos; cambian t/c, LB1, LB2 y, con ellos, K y qué reglas ganan.\n\n"
+        "Al subir c caben más tareas por estación, así que K baja."
+    ),
+    "batch_size": (
+        "Cuántas instancias se generan y se resuelven con las 12 reglas. Con pocas el SBS del lote "
+        "es ruidoso; con 50 o más empieza a ser estable."
+    ),
+    "batch_run": (
+        "Genera las instancias y resuelve las 12 reglas en cada par (instancia, c). En modo familia "
+        "la primera es la que ya tienes en pantalla."
+    ),
+    "color_mode": (
+        "**Estructura** — resalta cadenas y cuellos de botella.\n\n"
+        "**Tiempo** — el tono indica t_i/c: cuanto más oscuro, más larga la tarea.\n\n"
+        "**Estación** — color según la estación en que la regla elegida coloca cada tarea."
+    ),
+    "rule_color": (
+        "La regla cuya solución se pinta. Cambiarla no cambia la instancia, solo la asignación que "
+        "se muestra."
+    ),
+    "focus": (
+        "**Qué muestra:** de qué tareas depende la elegida y cuáles dependen de ella.\n\n"
+        "- **Azul** — predecesoras: tienen que ir en su estación o antes.\n"
+        "- **Ámbar** — sucesoras: van en su estación o después.\n"
+        "- **Gris** — sin relación: pueden ir en cualquier orden respecto a ella."
+    ),
+    "show_times": "Muestra t_i debajo del número de tarea, para ver de un vistazo qué tareas son largas.",
+    "origin": (
+        "**Generar** — crea una instancia nueva con los parámetros de abajo.\n\n"
+        "**Cargar archivo** — abre una instancia que ya tengas y la analiza igual: por ejemplo una "
+        "del conjunto público de Otto et al. (.alb) o de Scholl (.IN2). Sirve para comparar las "
+        "propias con las de referencia en las mismas pestañas."
+    ),
+    "upload": (
+        "**.json** — formato del proyecto, trae los metadatos de generación.\n\n"
+        "**.alb** — formato de assembly-line-balancing.de; incluye el tiempo de ciclo.\n\n"
+        "**.IN2** — formato clásico de Scholl: solo grafo y tiempos, así que hay que indicar el "
+        "tiempo de ciclo aparte."
+    ),
+    "cycle_in2": (
+        "Los archivos .IN2 no traen el tiempo de ciclo: cada grafo de Scholl se usa con varios. "
+        "Al subirlo caben más tareas por estación y K baja."
+    ),
+}
+
 st.set_page_config(page_title="Generador SALBP-1", page_icon=":material/account_tree:", layout="wide")
 
 # Colores de tarjetas y bordes translúcidos y texto heredado: se leen bien con el tema claro del
@@ -371,66 +540,65 @@ def _factor_controls(label: str, key: str, lo: float, hi: float, default, step: 
                      integer: bool = False, fmt: str | None = None, help: str | None = None) -> dict:
     """Control de un factor numérico: fijo o rango (F2C §3.1)."""
     kind = pick(label, ["fixed", "range"], "fixed", fmt=lambda v: "Fijo" if v == "fixed" else "Rango",
-                key=f"k_{key}", help=help)
+                key=f"k_{key}", help=help or HELP["factor_kind"])
+    inner = help or HELP["factor_kind"]
     if kind == "fixed":
         if integer:
             v = int(st.number_input(label, int(lo), int(hi), int(default), int(step),
-                                    key=f"v_{key}", label_visibility="collapsed"))
+                                    key=f"v_{key}", label_visibility="collapsed", help=inner))
         else:
             v = float(st.slider(label, float(lo), float(hi), float(default), float(step),
-                                format=fmt, key=f"v_{key}", label_visibility="collapsed"))
+                                format=fmt, key=f"v_{key}", label_visibility="collapsed", help=inner))
         return {"fixed": v}
     a, b = st.slider(label, float(lo), float(hi), (float(default), float(hi)), float(step),
-                     format=fmt, key=f"r_{key}", label_visibility="collapsed")
+                     format=fmt, key=f"r_{key}", label_visibility="collapsed", help=inner)
     return {"range": [int(a), int(b)] if integer else [round(a, 3), round(b, 3)]}
 
 
 def family_controls(cfg: dict) -> tuple[FamilySpec | None, list[str]]:
     """Controles de la familia en la barra lateral. Devuelve la familia y los avisos de extensión."""
     name = st.text_input("Identificador", "APP", key="fam_name",
-                         help="Entra en el instance_id: gen-v1-{familia}-{índice}.").strip() or "APP"
+                         help=HELP["family_name"]).strip() or "APP"
     spec: dict = {"family": name}
     spec["n"] = _factor_controls("Tareas (n)", "n", 10, 200, 50, 1, integer=True,
-                                 help="Fijo o rango; con rango se sortea un entero uniforme.")
+                                 help=HELP["n"] + "\n\n" + HELP["factor_kind"])
     spec["os"] = _factor_controls("Order strength", "os", 0.05, 0.95, 0.6, 0.01, fmt="%.2f",
-                                 help="Rango del artículo: 0,20 a 0,90 (0,20 a 0,60 en CH y BN).")
+                                  help=HELP["os"] + "\n\nRango del artículo: 0,20 a 0,90 "
+                                       "(0,20 a 0,60 en CH y BN).")
     structs = st.multiselect("Estructura del grafo", list(STRUCTURES), default=["mixed"],
                              format_func=STRUCTURES.get, key="fam_struct",
-                             help="Con más de una, se sortea con pesos iguales.")
+                             help=HELP["structure"] + "\n\n" + HELP["family_structs"])
     structs = structs or ["mixed"]
     spec["structure"] = {"fixed": structs[0]} if len(structs) == 1 else {"choice": structs}
     dists = st.multiselect("Tiempos de tarea", list(DISTS), default=["bm"], format_func=DISTS.get,
-                           key="fam_dist")
+                           key="fam_dist", help=HELP["dist"] + "\n\n" + HELP["family_dists"])
     dists = dists or ["bm"]
     spec["time_dist"] = {"fixed": dists[0]} if len(dists) == 1 else {"choice": dists}
     if "chain" in structs:
         spec["chain_share"] = _factor_controls("Tareas en cadenas", "chain", 0.1, 0.9, 0.40, 0.01,
-                                               fmt="%.2f")
+                                               fmt="%.2f", help=HELP["chain_share"])
     if "bottleneck" in structs:
         spec["bottleneck_share"] = _factor_controls("Cuellos de botella (fracción de n)", "bnshare",
-                                                    0.01, 0.20, 0.01, 0.01, fmt="%.2f")
+                                                    0.01, 0.20, 0.01, 0.01, fmt="%.2f",
+                                                    help=HELP["bn_share"])
         spec["bottleneck_degree"] = _factor_controls("Grado del cuello de botella", "bndeg", 4, 20, 8, 1,
-                                                     integer=True,
-                                                     help="Por defecto se interpola con n: 4-8 en n = 20, "
-                                                          "8-14 desde n = 50.")
+                                                     integer=True, help=HELP["bn_degree"])
 
     st.caption("**Tiempo de ciclo** (§3.6)")
     cmode = pick("Modo", ["reference", "generation"], "reference",
                  fmt=lambda v: "A · varios c" if v == "reference" else "B · c sorteado", key="fam_cmode",
-                 help="A: un grafo y varios c (el par (instancia, c) es la unidad de evaluación). "
-                      "B: c se sortea y los tiempos se generan con ese c.")
+                 help=HELP["cycle_mode"])
     if cmode == "reference":
-        values = st.multiselect("Valores de c", CYCLE_OPTIONS, default=[1000], key="fam_cvals")
+        values = st.multiselect("Valores de c", CYCLE_OPTIONS, default=[1000], key="fam_cvals",
+                                help=HELP["cycle_values"])
         values = sorted(values) or [1000]
         spec["cycle_time"] = {"mode": "reference", "reference": min(values), "values": values}
     else:
         spec["cycle_time"] = {"mode": "generation",
                               **_factor_controls("Tiempo de ciclo", "cgen", 200, 3000, 1000, 50,
-                                                 integer=True)}
+                                                 integer=True, help=HELP["cycle_gen"])}
     spec["instances"] = int(st.number_input("Instancias de la familia", 1, 100000, 100, 10,
-                                            key="fam_inst",
-                                            help="La pestaña Lote genera las que se le pidan; este valor "
-                                                 "es el que se exporta en el YAML y el manifiesto."))
+                                            key="fam_inst", help=HELP["family_instances"]))
     try:
         fam = FamilySpec.from_dict({**spec, "extension": True})
     except FamilyError as exc:
@@ -445,6 +613,9 @@ def family_controls(cfg: dict) -> tuple[FamilySpec | None, list[str]]:
     st.caption("Familia " + name + ": " + ", ".join(
         [f"n {_span_text(fam.n)}", f"OS {_span_text(fam.os)}",
          "/".join(STRUCTURES[x] for x in structs), "/".join(DISTS[x] for x in dists)] + extra))
+    st.caption("«Generar instancia» sortea **una** instancia de la familia y la abre en todas las "
+               "pestañas. Para ver la familia entera (K de las 12 reglas, empates y SBS), usa la "
+               "pestaña **Lote**.")
     return fam, warnings
 
 
@@ -485,15 +656,15 @@ with st.sidebar:
     st.markdown('<div class="step">Paso 1</div><div class="step-title">Origen</div>',
                 unsafe_allow_html=True)
     mode = pick("Origen", ["gen", "load"], "gen",
-                fmt=lambda v: "Generar" if v == "gen" else "Cargar archivo", key="mode")
+                fmt=lambda v: "Generar" if v == "gen" else "Cargar archivo", key="mode",
+                help=HELP["origin"])
 
     if mode == "gen":
         st.markdown('<div class="step">Paso 2</div><div class="step-title">Unidad de generación</div>',
                     unsafe_allow_html=True)
         unit = pick("Unidad", ["cell", "family"], "cell",
                     fmt=lambda v: "Celda" if v == "cell" else "Familia", key="unit",
-                    help="Celda: todos los factores fijos (núcleo o capa ampliada). "
-                         "Familia: cada factor fijo o en rango, incluido el tiempo de ciclo (F2C §3).")
+                    help=HELP["unit"])
         cell: CellSpec | None = None
         family: FamilySpec | None = None
 
@@ -508,45 +679,47 @@ with st.sidebar:
             fam_warnings = []
             layer = pick("Capa", ["core", "extended"], "core",
                          fmt=lambda v: "Núcleo" if v == "core" else "Ampliada", key="layer",
-                         help="Núcleo: 63 celdas del conjunto de referencia. "
-                              "Ampliada: valores intermedios en los mismos rangos.")
+                         help=HELP["layer"])
             if layer == "core":
-                n = pick("Tareas (n)", list(cfg["sizes"]), 50, key="n")
+                n = pick("Tareas (n)", list(cfg["sizes"]), 50, key="n", help=HELP["n"])
                 structure = pick("Estructura del grafo", list(STRUCTURES), "mixed", fmt=STRUCTURES.get,
-                                 key="structure", help=" ".join(f"{STRUCTURES[k]}: {v}" for k, v in STRUCT_HELP.items()))
+                                 key="structure", help=HELP["structure"])
                 os_opts = CORE_OS[structure]
                 os_t = pick("Order strength", os_opts, 0.6 if 0.6 in os_opts else os_opts[0],
                             fmt=lambda v: f"{v:.1f}", key=f"os_{structure}",
-                            help="Fracción de pares de tareas con precedencia directa o indirecta. "
-                                 "El valor 0,9 solo aplica a MIXED.")
+                            help=HELP["os"])
                 dist = pick("Tiempos de tarea", list(DISTS), "bm", fmt=DISTS.get, key="dist",
-                            help=" ".join(f"{DISTS[k]}: {v}" for k, v in DIST_HELP.items()))
+                            help=HELP["dist"])
                 st.caption(f"{STRUCT_HELP[structure]} {DIST_HELP[dist]}")
                 cell = CellSpec(int(n), os_t, structure, dist, "core", cycle_time=C)
             else:
                 ext_mode = pick("Parámetros", ["random", "manual"], "random",
                                 fmt=lambda v: "Aleatorios" if v == "random" else "Manuales", key="ext_mode",
-                                help="Aleatorios: la semilla define también la celda. Manuales: los fija usted.")
+                                help=HELP["ext_mode"])
                 ext = cfg["extended"]
                 if ext_mode == "manual":
-                    n = int(pick("Tareas (n)", list(cfg["sizes"]), 50, key="n_ext"))
+                    n = int(pick("Tareas (n)", list(cfg["sizes"]), 50, key="n_ext", help=HELP["n"]))
                     structure = pick("Estructura del grafo", list(STRUCTURES), "mixed", fmt=STRUCTURES.get,
-                                     key="structure_ext")
+                                     key="structure_ext", help=HELP["structure"])
                     lo, hi = ext["os_range"][structure]
-                    os_t = st.slider("Order strength objetivo", float(lo), float(hi), float(round((lo + hi) / 2, 2)), 0.01)
+                    os_t = st.slider("Order strength objetivo", float(lo), float(hi),
+                                     float(round((lo + hi) / 2, 2)), 0.01, help=HELP["os"])
                     chain_share = n_bn = deg = None
                     if structure in ext["chain_share_range"]:
                         a, b = ext["chain_share_range"][structure]
-                        chain_share = st.slider("Tareas en cadenas (mínimo)", float(a), float(b), float(a), 0.01,
-                                                format="%.2f")
+                        chain_share = st.slider("Tareas en cadenas (mínimo)", float(a), float(b), float(a),
+                                                0.01, format="%.2f", help=HELP["chain_share"])
                     if structure == "bottleneck":
                         bcfg = cfg["structures"]["bottleneck"]
                         k_lo = max(1, int(np.ceil(bcfg["share_range"][0] * n - 1e-9)))
                         k_hi = max(k_lo, int(np.floor(bcfg["share_range"][1] * n + 1e-9)))
-                        n_bn = int(st.number_input("Cuellos de botella", k_lo, k_hi, k_lo)) if k_hi > k_lo else k_lo
+                        n_bn = int(st.number_input("Cuellos de botella", k_lo, k_hi, k_lo,
+                                                   help=HELP["bn_share"])) if k_hi > k_lo else k_lo
                         d_rng = bottleneck_degree_range(n, cfg)
-                        deg = int(st.slider("Grado de cada cuello de botella", int(d_rng[0]), int(d_rng[1]), int(d_rng[0])))
-                    dist = pick("Tiempos de tarea", list(DISTS), "bm", fmt=DISTS.get, key="dist_ext")
+                        deg = int(st.slider("Grado de cada cuello de botella", int(d_rng[0]),
+                                            int(d_rng[1]), int(d_rng[0]), help=HELP["bn_degree"]))
+                    dist = pick("Tiempos de tarea", list(DISTS), "bm", fmt=DISTS.get, key="dist_ext",
+                                help=HELP["dist"])
                     cell = CellSpec(n, round(os_t, 3), structure, dist, "extended", chain_share, n_bn, deg, C)
 
         st.markdown('<div class="step">Paso 4</div><div class="step-title">Semilla</div>',
@@ -555,7 +728,7 @@ with st.sidebar:
             st.session_state["seed"] = 12345
         c1, c2 = st.columns([1.3, 1], vertical_alignment="bottom")
         seed = int(c1.number_input("Semilla", min_value=0, max_value=2**32 - 1, step=1, key="seed",
-                                   help="Misma celda o familia y misma semilla: misma instancia."))
+                                   help=HELP["seed"]))
         c2.button("Aleatoria", icon=":material/casino:", on_click=new_seed, width="stretch",
                   help="Semilla aleatoria entre 0 y 999 999.")
         if unit == "cell" and layer == "extended" and ext_mode == "random":
@@ -574,7 +747,7 @@ with st.sidebar:
         st.write("")
         can_generate = cell is not None or family is not None
         if st.button("Generar instancia", type="primary", icon=":material/play_arrow:", width="stretch",
-                     disabled=not can_generate):
+                     disabled=not can_generate, help=HELP["generate"]):
             try:
                 with st.spinner("Generando"):
                     if family is not None:
@@ -586,8 +759,10 @@ with st.sidebar:
     else:
         st.markdown('<div class="step">Paso 2</div><div class="step-title">Archivo</div>',
                     unsafe_allow_html=True)
-        up = st.file_uploader("Instancia .json, .alb o .IN2", type=["json", "alb", "in2"])
-        c_in2 = int(st.number_input("Tiempo de ciclo (solo .IN2)", min_value=1, value=1000))
+        up = st.file_uploader("Instancia .json, .alb o .IN2", type=["json", "alb", "in2"],
+                              help=HELP["upload"])
+        c_in2 = int(st.number_input("Tiempo de ciclo (solo .IN2)", min_value=1, value=1000,
+                                    help=HELP["cycle_in2"]))
         if st.button("Cargar", type="primary", icon=":material/upload_file:", width="stretch", disabled=up is None):
             text = up.getvalue().decode("utf-8", errors="replace")
             stem, suffix = Path(up.name).stem, Path(up.name).suffix.lower()
@@ -652,9 +827,7 @@ st.markdown(f'<div class="hero"><div class="hero-id">{escape(inst.instance_id)}<
 cycle_choices = sorted({int(c) for c in (m.get("cycle_times") or [])} | {int(inst.cycle_time)})
 if len(cycle_choices) > 1:
     c_sel = pick("Tiempo de ciclo de evaluación", cycle_choices, int(inst.cycle_time),
-                 fmt=lambda v: f"c = {v}", key="c_eval",
-                 help="Mismo grafo y mismos tiempos; cambian t/c, LB1, LB2 y, con ellos, K. "
-                      "El par (instancia, c) es la unidad de evaluación.")
+                 fmt=lambda v: f"c = {v}", key="c_eval", help=HELP["c_eval"])
     inst = inst.with_cycle_time(int(c_sel))
     m = inst.meta
     errors = validate_instance(inst)
@@ -725,14 +898,16 @@ tab_graph, tab_tasks, tab_times, tab_rules, tab_batch, tab_export = st.tabs([
 with tab_graph:
     c1, c2, c3, c4 = st.columns([2.2, 2, 1.6, 1.2], vertical_alignment="bottom")
     color_mode = c1.segmented_control("Color de los nodos", ["Estructura", "Tiempo", "Estación"],
-                                      default="Estructura", key="color_mode") or "Estructura"
+                                      default="Estructura", key="color_mode",
+                                      help=HELP["color_mode"]) or "Estructura"
     rule_color = c2.selectbox("Regla para las estaciones", list(RULES),
                               format_func=lambda r: f"{RULES[r].code} · {RULES[r].name}",
-                              index=res["min_k_rules"][0] - 1, disabled=color_mode != "Estación")
+                              index=res["min_k_rules"][0] - 1, disabled=color_mode != "Estación",
+                              help=HELP["rule_color"])
     focus = c3.selectbox("Resaltar una tarea", [None, *range(1, inst.n + 1)],
                          format_func=lambda v: "Ninguna" if v is None else f"Tarea {v}", key="focus_task",
-                         help="Marca sus predecesoras (azul) y sucesoras (ámbar), directas e indirectas.")
-    show_times = c4.toggle("Tiempos", value=inst.n <= 50, help="Muestra t_i debajo del número de tarea.")
+                         help=HELP["focus"])
+    show_times = c4.toggle("Tiempos", value=inst.n <= 50, help=HELP["show_times"])
     stations = cached_stations(inst_json, rule_color) if color_mode == "Estación" else None
 
     if focus:
@@ -881,16 +1056,17 @@ with tab_batch:
     else:
         if family is not None:
             st.markdown(f"Instancias de la familia **{escape(family.family)}**: cada factor fijo o en "
-                        f"rango, y una fila por par (instancia, tiempo de ciclo).")
+                        f"rango, y una fila por par (instancia, tiempo de ciclo). La nº 0 del lote es "
+                        f"la instancia que ya tienes en pantalla.")
         else:
             st.markdown(f"Instancias de la celda **{escape(m.get('cell_id', ''))}** con semillas distintas: "
                         f"variación del OS y de LB1, y tasa de rechazo.")
         c1, c2, c3, c4 = st.columns([1, 2, 1, 1], vertical_alignment="bottom")
-        k = int(c1.number_input("Instancias", 1, 500, 20))
+        k = int(c1.number_input("Instancias", 1, 500, 20, help=HELP["batch_size"]))
         out_dir = "" if IN_BROWSER else c2.text_input("Carpeta de salida", "data/raw/app_batches")
         c4.button("Borrar lote", icon=":material/delete:", width="stretch", on_click=clear_keys,
                   args=("batch", "batch_family"), disabled="batch" not in st.session_state)
-        if c3.button("Generar lote", icon=":material/stacks:", width="stretch"):
+        if c3.button("Generar lote", icon=":material/stacks:", width="stretch", help=HELP["batch_run"]):
             insts, prog = [], st.progress(0.0, text="Generando")
             try:
                 for j in range(k):
