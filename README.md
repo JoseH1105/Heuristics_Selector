@@ -189,8 +189,32 @@ del cóctel frente a LB1, etapas, tareas en cadena, cuellos de botella, grado me
 | Tareas | Tabla con tiempo, etapa, predecesoras, sucesoras y los atributos que usan las reglas (NS, NSI, PP, CI, CS, holgura). Se puede filtrar y descargar en CSV |
 | Tiempos | Histograma de t_i/c y los datos básicos: suma, mínimo, máximo, tareas mayores que c/2 y LB1 |
 | Heurísticas | K de cada regla frente a LB1, botón para ejecutar el rollout y la asignación por estación de la regla que elijas, con la carga de cada estación |
-| Lote | Genera varias instancias de la misma celda para ver cuánto varían el OS y LB1, y cuántos intentos se rechazan |
+| Lote | Genera varias instancias de la misma celda o familia, las resuelve con las 12 reglas y las descarga todas en un `.zip` |
+| Resultados | Lo que sale del lote: las 12 reglas comparadas, la tendencia según el factor que se dejó variable y la lista de instancias, desde la que se abre cualquiera en el visualizador |
 | Exportar | Descarga la instancia en JSON o `.alb`. En local también puede guardarla en una carpeta del proyecto |
+
+#### De una instancia a una familia
+
+En modo familia, *Generar instancia* da **una** instancia sorteada (la nº 0) y se mira en las pestañas
+de siempre. La familia entera se ve en **Lote** y **Resultados**: la nº 0 del lote es esa misma
+instancia, así que se puede ir del detalle al conjunto y volver.
+
+La pestaña Resultados responde tres preguntas:
+
+| Gráfica | Qué contesta |
+|---|---|
+| Las 12 reglas en el lote | Cuántas estaciones usa cada regla de media, cuántas de más frente a la mejor (y en el peor caso) y en qué fracción de los pares acierta sola |
+| Tendencia según lo que se dejó variable | Cómo cambian el error y el acierto de cada regla a lo largo del factor en rango. **Si dos líneas se cruzan, la regla que conviene cambia con ese factor**: es justo la señal que el selector tiene que aprender |
+| Instancias del lote | Una fila por par (instancia, c); al elegir una se abre en el visualizador sin perder el lote |
+
+El error (K de la regla − menor K entre las 12) y la frecuencia de acierto son comparables entre
+tramos; K a secas no lo es, porque depende sobre todo del tamaño y de la distribución de tiempos de
+cada instancia. Por eso la primera gráfica de la tendencia muestra la dificultad (K del cóctel y LB1)
+como contexto y las otras dos el comportamiento de las reglas.
+
+Todo el lote se descarga en un único `.zip`: instancias, manifiesto, tabla de desempeño por par
+(instancia, c), resumen por instancia y por regla, el YAML de la familia y un LEEME. El YAML sirve tal
+cual para repetir el lote completo desde la línea de comandos.
 
 ## Instalación local
 

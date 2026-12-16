@@ -13,12 +13,14 @@ from __future__ import annotations
 
 from collections import Counter
 import datetime as _dt
-import hashlib
 from html import escape
+import inspect
+import io
 import json
 from pathlib import Path
 import random
 import time
+import zipfile
 
 import yaml
 
@@ -39,6 +41,7 @@ if str(ROOT / "src") not in sys.path:  # sin `pip install -e .` (p. ej., en el n
 # En GitHub Pages la app corre en el navegador (Pyodide): no hay disco del proyecto, solo descargas.
 IN_BROWSER = sys.platform == "emscripten"
 
+from salbp_selector.app import batch_frames, batch_zip, rule_stats, varying_factors  # noqa: E402
 from salbp_selector.core import RULE_IDS, RULES, run_cocktail, run_rollout, run_rule, validate_instance  # noqa: E402
 from salbp_selector.core.io import (  # noqa: E402
     instance_from_json, instance_to_alb, instance_to_json, parse_alb, parse_in2, save_instance,
@@ -56,6 +59,9 @@ from salbp_selector.gen.graphs import graph_measures, levels  # noqa: E402
 from salbp_selector.gen.times import time_bounds  # noqa: E402
 
 CONFIG_PATH = ROOT / "configs" / "generator.yaml"
+# st.dataframe admite selección de filas desde Streamlit 1.35; en versiones anteriores (algunas
+# compilaciones de stlite) se cae a un selector clásico.
+SUPPORTS_ROW_SELECTION = "on_select" in inspect.signature(st.dataframe).parameters
 
 # ------------------------------------------------------------------------------ paleta
 INK, MUTED, LINE, SURFACE = "#0F172A", "#64748B", "#E2E8F0", "#FFFFFF"
@@ -245,6 +251,25 @@ HELP = {
         "**.IN2** — formato clásico de Scholl: solo grafo y tiempos, así que hay que indicar el "
         "tiempo de ciclo aparte."
     ),
+    "download_all": (
+        "Un solo archivo con todo lo del lote: las instancias, el manifiesto, la tabla de "
+        "desempeño por par (instancia, c), el resumen por instancia y por regla, el YAML de la "
+        "familia y un LEEME que explica cada archivo."
+    ),
+    "trend_factor": (
+        "**Qué muestra:** cómo cambian los resultados a lo largo del factor que dejaste en rango. "
+        "Solo aparecen los factores que de verdad varían en este lote.\n\n"
+        "Si las líneas de dos reglas se cruzan, la regla que conviene cambia con ese factor: es "
+        "exactamente lo que el selector tiene que aprender."
+    ),
+    "trend_rules": (
+        "Qué reglas seguir en las gráficas. Por defecto, el SBS del lote y las tres que más veces "
+        "alcanzan el menor K."
+    ),
+    "open_instance": (
+        "Carga esa instancia con ese tiempo de ciclo en las pestañas Grafo, Tareas, Tiempos y "
+        "Heurísticas. El lote se conserva."
+    ),
     "cycle_in2": (
         "Los archivos .IN2 no traen el tiempo de ciclo: cada grafo de Scholl se usa con varios. "
         "Al subirlo caben más tareas por estación y K baja."
@@ -348,10 +373,12 @@ def style_axes(ax) -> None:
     ax.yaxis.label.set_color(MUTED)
 
 
-def set_instance(inst, origin: str) -> None:
+def set_instance(inst, origin: str, keep_batch: bool = False) -> None:
     st.session_state["inst"] = inst
     st.session_state["origin"] = origin
-    for key in ("rollout", "batch", "batch_family", "focus_task"):
+    keys = (["rollout", "focus_task"] if keep_batch else
+            ["rollout", "batch", "batch_pairs", "batch_rows", "batch_family", "focus_task"])
+    for key in keys:
         st.session_state.pop(key, None)
 
 
@@ -362,7 +389,8 @@ def clear_keys(*keys: str) -> None:
 
 
 def clear_all() -> None:
-    clear_keys("inst", "origin", "rollout", "batch", "batch_family", "focus_task")
+    clear_keys("inst", "origin", "rollout", "batch", "batch_pairs", "batch_rows", "batch_family",
+               "focus_task")
 
 
 def new_seed() -> None:
@@ -534,6 +562,10 @@ def fig_batch(df: pd.DataFrame, target: float | None, tol: float | None):
 
 # ============================================================================ familias (F2C §3)
 CYCLE_OPTIONS = [600, 800, 1000, 1200, 1500, 2000]
+# Factores que una familia puede dejar variables, y su nombre en las gráficas.
+FACTOR_LABELS = {"n": "número de tareas (n)", "OS": "order strength medido",
+                 "c": "tiempo de ciclo c", "Estructura": "estructura del grafo",
+                 "Tiempos": "distribución de tiempos"}
 
 
 def _factor_controls(label: str, key: str, lo: float, hi: float, default, step: float,
@@ -645,6 +677,128 @@ def fig_batch_rules(means, sbs: int, k_cocktail: float):
     style_axes(ax)
     ax.grid(axis="y", color="#EEF2F7")
     fig.tight_layout()
+    return fig
+
+
+def fig_rules_overview(stats: pd.DataFrame, k_cocktail: float):
+    """Las 12 reglas en el lote: estaciones, error frente al mejor y aciertos (F2C §4.3).
+
+    El eje de la primera vista se ajusta al rango de las reglas: las diferencias entre ellas son
+    de décimas de estación, así que a escala completa no se verían. La variación no se dibuja
+    sobre K (que depende sobre todo del tamaño de cada instancia) sino sobre el error, con el
+    peor caso del lote.
+    """
+    rules = stats["regla"].tolist()
+    x = np.arange(len(rules))
+    sbs = int(stats.loc[stats["K_medio"].idxmin(), "regla"])
+    colors = [PRIMARY if r == sbs else "#94A3B8" for r in rules]
+    labels = [RULES[r].code for r in rules]
+    fig, ax = plt.subplots(1, 3, figsize=(13, 3.2))
+
+    lo = min(float(stats["K_medio"].min()), k_cocktail)
+    hi = float(stats["K_medio"].max())
+    pad = max((hi - lo) * 0.35, 0.02)
+    ax[0].bar(x, stats["K_medio"] - (lo - pad), bottom=lo - pad, color=colors, edgecolor="white")
+    ax[0].axhline(k_cocktail, color=TEAL, lw=1.5, ls="--")
+    ax[0].text(len(rules) - 0.4, k_cocktail, " cóctel ", color=TEAL, fontsize=8.5, va="bottom",
+               ha="right")
+    ax[0].set_ylim(lo - pad, hi + pad)
+    ax[0].set_title("Estaciones medias por regla", fontsize=10, color=INK)
+    ax[0].set_ylabel("K")
+
+    ax[1].bar(x, stats["error_medio"], color=colors, edgecolor="white")
+    top = float(stats["error_medio"].max()) * 1.35 or 1.0
+    ax[1].set_ylim(0, top)
+    # El peor caso iría en otra escala (varias estaciones frente a décimas de media): va como cifra.
+    for xi, worst in zip(x, stats["error_max"]):
+        ax[1].text(xi, top * 0.95, str(int(worst)), ha="center", va="top", fontsize=7.5,
+                   color=MUTED)
+    ax[1].text(0.015, 0.95, "cifra gris: peor caso", transform=ax[1].transAxes, fontsize=7.5,
+               color=MUTED, va="top")
+    ax[1].set_title("Estaciones de más frente al mejor", fontsize=10, color=INK)
+    ax[1].set_ylabel("K − K mínimo (media)")
+
+    ax[2].bar(x, stats["acierto_pct"], color=colors, edgecolor="white")
+    ax[2].set_title("Pares en que alcanza el menor K", fontsize=10, color=INK)
+    ax[2].set_ylabel("%")
+    ax[2].set_ylim(0, 100)
+
+    for a in ax:
+        a.set_xticks(x, labels, fontsize=8.5)
+        style_axes(a)
+        a.grid(axis="y", color="#EEF2F7")
+    fig.tight_layout()
+    return fig
+
+
+def _bins_for(pdf: pd.DataFrame, factor: str, max_groups: int = 6):
+    """Agrupa el factor: por valor si tiene pocos, en tramos de igual ancho si es continuo."""
+    col = pdf[factor]
+    if col.dtype == object or col.nunique() <= max_groups:
+        keys = sorted(col.unique(), key=lambda v: (isinstance(v, str), v))
+        fmt = (lambda v: f"{v:g}") if col.dtype != object else str
+        return col, [fmt(k) for k in keys], keys
+    edges = np.linspace(col.min(), col.max(), max_groups + 1)
+    cut = pd.cut(col, bins=edges, include_lowest=True)
+    keys = list(cut.cat.categories)
+    entero = float(col.min()).is_integer() and float(col.max()).is_integer() and col.max() - col.min() >= max_groups
+    if entero:
+        labels = [f"{int(np.ceil(i.left))}–{int(np.floor(i.right))}" for i in keys]
+    else:
+        labels = [f"{i.left:.3g}–{i.right:.3g}" for i in keys]
+    return cut, labels, keys
+
+
+def fig_trend(pdf: pd.DataFrame, factor: str, highlight: list[int]):
+    """Qué cambia a lo largo del factor que se dejó variable.
+
+    Izquierda: la dificultad de las instancias (K del cóctel y LB1). Centro y derecha: cómo se
+    comporta cada regla destacada, en estaciones de más y en frecuencia de acierto. Las dos
+    últimas son comparables entre tramos; K a secas no lo es, porque depende sobre todo del
+    tamaño y de la distribución de tiempos de cada instancia.
+    """
+    group, labels, keys = _bins_for(pdf, factor)
+    x = np.arange(len(keys))
+    grouped = pdf.groupby(group, observed=False)
+    counts = [int(grouped.size().get(k, 0)) for k in keys]
+    fig, ax = plt.subplots(1, 3, figsize=(13, 3.3))
+
+    ax[0].plot(x, [grouped["K mínimo"].mean().get(k, np.nan) for k in keys], "o-", color=TEAL,
+               lw=2.2, ms=5, label="cóctel")
+    ax[0].plot(x, [grouped["LB1"].mean().get(k, np.nan) for k in keys], ":", color=ROSE, lw=1.6,
+               label="LB1")
+    ax[0].set_title("Dificultad de las instancias", fontsize=10, color=INK)
+    ax[0].set_ylabel("K")
+    ax[0].legend(fontsize=7.5, frameon=False)
+
+    for j, r in enumerate(highlight):
+        c = STATION_COLORS[j % len(STATION_COLORS)]
+        err = grouped.apply(lambda g, r=r: float((g[f"K_R{r}"] - g["K mínimo"]).mean()),
+                            include_groups=False)
+        ax[1].plot(x, [err.get(k, np.nan) for k in keys], "o-", color=c, lw=1.6, ms=4,
+                   label=RULES[r].code)
+        share = grouped.apply(lambda g, r=r: 100.0 * float((g[f"K_R{r}"] == g["K mínimo"]).mean()),
+                              include_groups=False)
+        ax[2].plot(x, [share.get(k, np.nan) for k in keys], "o-", color=c, lw=1.6, ms=4,
+                   label=RULES[r].code)
+    ax[1].axhline(0, color=TEAL, lw=1.2, ls="--")
+    ax[1].set_title("Estaciones de más frente al mejor", fontsize=10, color=INK)
+    ax[1].set_ylabel("K − K mínimo")
+    ax[2].set_title("Pares en que alcanza el menor K", fontsize=10, color=INK)
+    ax[2].set_ylabel("%")
+    ax[2].set_ylim(0, 102)
+    for a in (ax[1], ax[2]):
+        a.legend(fontsize=7.5, ncol=4, frameon=False)
+
+    rot = 20 if max((len(t) for t in labels), default=0) > 5 else 0
+    for a in ax:
+        a.set_xticks(x, labels, fontsize=8.5, rotation=rot)
+        a.set_xlabel(FACTOR_LABELS.get(factor, factor))
+        style_axes(a)
+        a.grid(axis="y", color="#EEF2F7")
+    fig.text(0.995, 0.01, "pares por tramo: " + ", ".join(map(str, counts)), ha="right",
+             fontsize=7.5, color=MUTED)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
     return fig
 
 
@@ -891,9 +1045,10 @@ kpi(cols[3], "Tiempo medio", f"{x_t.mean():.2f}c", f"desv. {x_t.std(ddof=1) if i
 st.write("")
 
 # ================================================================================ pestañas
-tab_graph, tab_tasks, tab_times, tab_rules, tab_batch, tab_export = st.tabs([
+tab_graph, tab_tasks, tab_times, tab_rules, tab_batch, tab_results, tab_export = st.tabs([
     ":material/account_tree: Grafo", ":material/table_rows: Tareas", ":material/timer: Tiempos",
-    ":material/leaderboard: Heurísticas", ":material/stacks: Lote", ":material/download: Exportar"])
+    ":material/leaderboard: Heurísticas", ":material/stacks: Lote", ":material/insights: Resultados",
+    ":material/download: Exportar"])
 
 with tab_graph:
     c1, c2, c3, c4 = st.columns([2.2, 2, 1.6, 1.2], vertical_alignment="bottom")
@@ -1055,18 +1210,22 @@ with tab_batch:
         st.info("Disponible solo para instancias generadas en esta sesión.")
     else:
         if family is not None:
-            st.markdown(f"Instancias de la familia **{escape(family.family)}**: cada factor fijo o en "
-                        f"rango, y una fila por par (instancia, tiempo de ciclo). La nº 0 del lote es "
-                        f"la instancia que ya tienes en pantalla.")
+            st.markdown(f"Genera varias instancias de la familia **{escape(family.family)}** y las "
+                        f"resuelve con las 12 reglas. Las gráficas, la lista de instancias y la "
+                        f"comparación entre reglas están en la pestaña **Resultados**; la nº 0 del "
+                        f"lote es la instancia que ya tienes en pantalla.")
         else:
-            st.markdown(f"Instancias de la celda **{escape(m.get('cell_id', ''))}** con semillas distintas: "
-                        f"variación del OS y de LB1, y tasa de rechazo.")
-        c1, c2, c3, c4 = st.columns([1, 2, 1, 1], vertical_alignment="bottom")
+            st.markdown(f"Genera varias instancias de la celda **{escape(m.get('cell_id', ''))}** con "
+                        f"semillas distintas. Las gráficas y la lista están en la pestaña "
+                        f"**Resultados**.")
+        c1, c2, c3 = st.columns(3, vertical_alignment="bottom")
         k = int(c1.number_input("Instancias", 1, 500, 20, help=HELP["batch_size"]))
-        out_dir = "" if IN_BROWSER else c2.text_input("Carpeta de salida", "data/raw/app_batches")
-        c4.button("Borrar lote", icon=":material/delete:", width="stretch", on_click=clear_keys,
-                  args=("batch", "batch_family"), disabled="batch" not in st.session_state)
-        if c3.button("Generar lote", icon=":material/stacks:", width="stretch", help=HELP["batch_run"]):
+        run = c2.button("Generar lote", type="primary", icon=":material/stacks:", width="stretch",
+                        help=HELP["batch_run"])
+        c3.button("Borrar lote", icon=":material/delete:", width="stretch", on_click=clear_keys,
+                  args=("batch", "batch_pairs", "batch_rows", "batch_family"),
+                  disabled="batch" not in st.session_state)
+        if run:
             insts, prog = [], st.progress(0.0, text="Generando")
             try:
                 for j in range(k):
@@ -1076,45 +1235,25 @@ with tab_batch:
                         base = int(m.get("base_seed", 0))
                         insts.append(generate(cell, base + 1000 * (j + 1), cfg, index=j))
                     prog.progress((j + 1) / k, text=f"Generando {j + 1} de {k}")
-                st.session_state["batch"] = insts
-                st.session_state["batch_family"] = family
+                prog.progress(1.0, text="Resolviendo las 12 reglas")
+                bdf, pdf = batch_frames(
+                    insts, cocktail=lambda b, c: cached_cocktail(instance_to_json(b), c))
+                st.session_state.update({"batch": insts, "batch_rows": bdf, "batch_pairs": pdf,
+                                         "batch_family": family})
+                st.session_state.pop("batch_pick", None)
             except (GenerationError, FamilyError, ValueError) as exc:
                 st.error(f"No se pudo generar el lote: {exc}")
             prog.empty()
 
         batch = st.session_state.get("batch")
         if batch:
+            bdf, pdf = st.session_state["batch_rows"], st.session_state["batch_pairs"]
             batch_family = st.session_state.get("batch_family")
-            with st.spinner("Resolviendo las 12 reglas"):
-                rows, pair_rows = [], []
-                for b in batch:
-                    bj = instance_to_json(b)
-                    cycles = sorted({int(x) for x in (b.meta.get("cycle_times") or [b.cycle_time])})
-                    rows.append({"instance_id": b.instance_id, "Semilla": b.meta["seed"],
-                                 "n": b.n, "OS": b.meta["os"], "Cadenas": b.meta["chain_share"],
-                                 "Cuellos": b.meta["n_bottlenecks"], "Arcos": b.meta["n_arcs"],
-                                 "Etapas": b.meta["n_stages"], "Intentos": b.meta["attempts"],
-                                 "LB1": b.lb1})
-                    for c_eval in cycles:
-                        bi = b.with_cycle_time(c_eval)
-                        r = cached_cocktail(bj, c_eval)
-                        row = {"instance_id": b.instance_id, "c": c_eval, "n": b.n,
-                               "OS": b.meta["os"], "LB1": bi.lb1, "LB2": bi.lb2,
-                               "K mínimo": r["K_min"],
-                               "Reglas con menor K": " ".join(f"R{x}" for x in r["min_k_rules"]),
-                               "Nº con menor K": len(r["min_k_rules"]),
-                               "Empate total": len(r["min_k_rules"]) == 12,
-                               "Óptimo demostrado": r["proven_optimal"]}
-                        row.update({f"K_R{x}": r["K"][x] for x in RULE_IDS})
-                        pair_rows.append(row)
-            bdf = pd.DataFrame(rows)
-            pdf = pd.DataFrame(pair_rows)
-            kcols = [f"K_R{x}" for x in RULE_IDS]
-            means = pdf[kcols].mean()
-            sbs = int(means.idxmin()[3:])
+            stats = rule_stats(pdf)
+            sbs = int(stats.loc[stats["K_medio"].idxmin(), "regla"])
             rej = sum((Counter(b.meta["rejections"]) for b in batch), Counter())
-
-            head_chips = [(f"{len(bdf)} instancias", "info"), (f"{len(pdf)} pares (instancia, c)", "info"),
+            head_chips = [(f"{len(bdf)} instancias", "info"),
+                          (f"{len(pdf)} pares (instancia, c)", "info"),
                           (f"rechazo {1 - len(bdf) / bdf['Intentos'].sum():.0%}", "muted")]
             if batch_family is not None and batch_family.out_of_article_range():
                 head_chips.append(("extensión: " + "; ".join(batch_family.out_of_article_range()), "bad"))
@@ -1122,85 +1261,117 @@ with tab_batch:
 
             cols = st.columns(4)
             kpi(cols[0], "Mejor regla del lote (SBS)", RULES[sbs].code,
-                f"{RULES[sbs].name} · K medio {means.min():.2f}")
+                f"{RULES[sbs].name} · K medio {stats['K_medio'].min():.2f}")
             kpi(cols[1], "K medio del cóctel", f"{pdf['K mínimo'].mean():.2f}",
-                f"brecha con el SBS {means.min() - pdf['K mínimo'].mean():.2f} estaciones")
+                f"brecha con el SBS {stats['K_medio'].min() - pdf['K mínimo'].mean():.2f} estaciones")
             kpi(cols[2], "Empate total", f"{100 * pdf['Empate total'].mean():.0f} %",
                 "pares en que las 12 reglas dan el mismo K")
             kpi(cols[3], "Óptimo demostrado", f"{100 * pdf['Óptimo demostrado'].mean():.0f} %",
                 "pares con K = máx(LB1, LB2)")
             st.write("")
 
-            st.pyplot(fig_batch(bdf, None if batch_family is not None else m.get("os_target"), tol_used),
-                      width="stretch")
-            st.pyplot(fig_batch_rules(means, sbs, pdf["K mínimo"].mean()), width="stretch")
-            st.caption("La regla con menor K promedio en el lote es el SBS: la referencia que debe superar "
-                       "el selector. El cóctel es la cota de lo que se puede ganar eligiendo bien la regla.")
-
-            st.markdown("**Pares (instancia, tiempo de ciclo)**")
-            st.dataframe(pdf, hide_index=True, width="stretch", height=min(520, 38 + 35 * len(pdf)),
-                         column_config={"OS": st.column_config.NumberColumn(format="%.3f")})
-            with st.expander("Resumen por instancia (estructura y tasa de rechazo)"):
-                st.dataframe(bdf, hide_index=True, width="stretch",
-                             column_config={"OS": st.column_config.NumberColumn(format="%.3f"),
-                                            "Cadenas": st.column_config.NumberColumn(format="%.2f")})
-
-            # --------------------------------------------------------------- exportación
-            st.markdown("**Exportar el lote con su manifiesto**")
+            st.markdown("**Descargar el lote**")
+            data, manifest = batch_zip(batch, bdf, pdf, int(st.session_state["seed"]),
+                                       family=batch_family,
+                                       cell=None if batch_family is not None else cell,
+                                       config_version=int(cfg["version"]))
             stem = (f"{batch_family.family}-{len(batch)}" if batch_family is not None
                     else f"{batch[0].meta['cell_id']}-{len(batch)}")
-            tmp = Path("/tmp") / f"{stem}.jsonl.gz"
-            write_jsonl_gz(batch, tmp)
-            data = tmp.read_bytes()
-            manifest = {
-                "created": _dt.datetime.now().isoformat(timespec="seconds"),
-                "origin": "apps/generator_app.py",
-                "master_seed": int(st.session_state["seed"]),
-                "instances": len(batch),
-                "pairs_instance_cycle": len(pdf),
-                "cycle_times": sorted(pdf["c"].unique().tolist()),
-                "attempts": int(bdf["Intentos"].sum()),
-                "rejection_rate": round(1 - len(bdf) / float(bdf["Intentos"].sum()), 4),
-                "rejections": dict(rej),
-                "sbs_rule": f"R{sbs}", "K_sbs": float(means.min()),
-                "K_cocktail": float(pdf["K mínimo"].mean()),
-                "tie_all_pct": float(100 * pdf["Empate total"].mean()),
-                "proven_optimal_pct": float(100 * pdf["Óptimo demostrado"].mean()),
-                "sha256_instances": hashlib.sha256(data).hexdigest(),
-                "generator_config_version": int(cfg["version"]),
-            }
-            if batch_family is not None:
-                manifest["family"] = batch_family.to_dict()
-                manifest["extension_warnings"] = batch_family.out_of_article_range()
-            else:
-                manifest["cell"] = {"cell_id": m.get("cell_id"), "n": cell.n, "os_target": cell.os_target,
-                                    "structure": cell.structure, "time_dist": cell.time_dist,
-                                    "cycle_time": cell.cycle_time}
-            d1, d2, d3, d4 = st.columns(4)
-            d1.download_button("Instancias (.jsonl.gz)", data, f"{stem}.jsonl.gz", "application/gzip",
-                               icon=":material/download:", width="stretch")
-            d2.download_button("Manifiesto (.json)", json.dumps(manifest, indent=1, ensure_ascii=False),
-                               f"{stem}-manifest.json", "application/json",
-                               icon=":material/description:", width="stretch")
-            d3.download_button("Desempeño (.csv)", pdf.to_csv(index=False), f"{stem}-desempeno.csv",
-                               "text/csv", icon=":material/table_view:", width="stretch")
-            if batch_family is not None:
-                d4.download_button("Familia (.yaml)", yaml.safe_dump(batch_family.to_dict(),
-                                                                     allow_unicode=True, sort_keys=False),
-                                   f"{batch_family.family}.yaml", "text/yaml",
-                                   icon=":material/settings:", width="stretch")
-            if not IN_BROWSER and st.button("Guardar en el proyecto", icon=":material/save:"):
-                folder = ROOT / out_dir / stem
-                folder.mkdir(parents=True, exist_ok=True)
-                write_jsonl_gz(batch, folder / "instances.jsonl.gz")
-                (folder / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False),
-                                                      encoding="utf-8")
-                pdf.to_csv(folder / "performance_summary.csv", index=False)
-                if batch_family is not None:
-                    (folder / "family.yaml").write_text(
-                        yaml.safe_dump(batch_family.to_dict(), allow_unicode=True, sort_keys=False),
-                        encoding="utf-8")
-                st.success(f"Lote, manifiesto y tabla de desempeño guardados en {folder}")
+            c1, c2 = st.columns([1, 2], vertical_alignment="bottom")
+            c1.download_button("Descargar todo (.zip)", data, f"{stem}.zip", "application/zip",
+                               type="primary", icon=":material/download:", width="stretch",
+                               help=HELP["download_all"])
+            c2.caption("Instancias, manifiesto, tabla de desempeño por par (instancia, c), resumen "
+                       "por instancia y por regla, el YAML de la familia y un LEEME con qué es cada "
+                       "archivo.")
+            if not IN_BROWSER:
+                folder = st.text_input("Carpeta del proyecto", "data/raw/app_batches")
+                if st.button("Guardar en el proyecto", icon=":material/save:"):
+                    dest = ROOT / folder / stem
+                    dest.mkdir(parents=True, exist_ok=True)
+                    with zipfile.ZipFile(io.BytesIO(data)) as z:
+                        z.extractall(dest)
+                    st.success(f"Lote completo guardado en {dest}")
+
+with tab_results:
+    batch = st.session_state.get("batch")
+    if not batch:
+        st.info("Genera un lote en la pestaña **Lote** para ver aquí los resultados de todas las "
+                "instancias: cómo se comportan las 12 reglas y qué cambia a lo largo del factor "
+                "que dejaste variable.")
+    else:
+        bdf, pdf = st.session_state["batch_rows"], st.session_state["batch_pairs"]
+        batch_family = st.session_state.get("batch_family")
+        stats = rule_stats(pdf)
+        sbs = int(stats.loc[stats["K_medio"].idxmin(), "regla"])
+        name = batch_family.family if batch_family is not None else bdf["instance_id"].iloc[0]
+        st.markdown(f"**{len(bdf)} instancias · {len(pdf)} pares (instancia, c)** de "
+                    f"`{escape(str(name))}`. El SBS del lote es **{RULES[sbs].code}** "
+                    f"({RULES[sbs].name}), con {stats['K_medio'].min():.2f} estaciones de media "
+                    f"frente a {pdf['K mínimo'].mean():.2f} del cóctel.")
+
+        st.markdown("##### Las 12 reglas en el lote")
+        st.pyplot(fig_rules_overview(stats, float(pdf["K mínimo"].mean())), width="stretch")
+        st.caption("Azul: el SBS, la regla con menor K promedio. El error es K − K mínimo del par, "
+                   "que es la medida con la que se evalúa el selector; el tercer panel es la "
+                   "fracción de pares en que la regla ya acierta por sí sola.")
+
+        st.markdown("##### Tendencia según lo que se dejó variable")
+        varying = varying_factors(pdf)
+        if not varying:
+            st.info("En este lote no varía ningún factor: todas las instancias salen de la misma "
+                    "celda. Deja un factor en rango en el modo familia para ver su efecto.")
+        else:
+            c1, c2 = st.columns([1.4, 2], vertical_alignment="bottom")
+            factor = c1.selectbox("Factor", varying, format_func=lambda f: FACTOR_LABELS[f],
+                                  key="trend_factor", help=HELP["trend_factor"])
+            top = stats.sort_values("acierto_pct", ascending=False)["regla"].tolist()
+            default = [RULES[r].code for r in ([sbs] + [r for r in top if r != sbs])[:4]]
+            picked = c2.multiselect("Reglas a seguir", [RULES[r].code for r in RULE_IDS],
+                                    default=default, key="trend_rules", help=HELP["trend_rules"])
+            highlight = [r for r in RULE_IDS if RULES[r].code in picked] or [sbs]
+            st.pyplot(fig_trend(pdf, factor, highlight), width="stretch")
+            st.caption("Izquierda: estaciones medias del cóctel, de LB1 y de las reglas elegidas a "
+                       "lo largo del factor. Derecha: con qué frecuencia cada regla alcanza el "
+                       "menor K. Si dos líneas se cruzan, la regla que conviene cambia con ese "
+                       "factor, que es justo lo que el selector tiene que aprender.")
+
+        with st.expander("Variación estructural del lote (OS y LB1)"):
+            st.pyplot(fig_batch(bdf, None if batch_family is not None else m.get("os_target"),
+                                tol_used), width="stretch")
+            st.dataframe(bdf, hide_index=True, width="stretch",
+                         column_config={"OS": st.column_config.NumberColumn(format="%.3f"),
+                                        "Cadenas": st.column_config.NumberColumn(format="%.2f")})
+
+        st.markdown("##### Instancias del lote")
+        st.caption("Una fila por par (instancia, c). Elige una y ábrela en el visualizador: el "
+                   "grafo, las tareas, los tiempos y las heurísticas pasan a mostrar esa instancia.")
+        show = pdf.drop(columns=[f"K_R{r}" for r in RULE_IDS])
+        options = list(range(len(pdf)))
+        if SUPPORTS_ROW_SELECTION:
+            ev = st.dataframe(show, hide_index=True, width="stretch",
+                              height=min(460, 38 + 35 * len(show)), on_select="rerun",
+                              selection_mode="single-row", key="batch_table",
+                              column_config={"OS": st.column_config.NumberColumn(format="%.3f")})
+            rows = list(ev.selection["rows"]) if getattr(ev, "selection", None) else []
+            if rows and st.session_state.get("batch_pick") != rows[0]:
+                st.session_state["batch_pick"] = rows[0]   # al pulsar una fila se mueve el selector
+        else:
+            st.dataframe(show, hide_index=True, width="stretch",
+                         height=min(460, 38 + 35 * len(show)),
+                         column_config={"OS": st.column_config.NumberColumn(format="%.3f")})
+        c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
+        picked_row = c1.selectbox(
+            "Instancia", options, key="batch_pick",
+            format_func=lambda i: f"{pdf['instance_id'].iloc[i]} · c = {pdf['c'].iloc[i]} · "
+                                  f"n = {pdf['n'].iloc[i]} · K = {pdf['K mínimo'].iloc[i]}",
+            help=HELP["open_instance"])
+        if c2.button("Abrir en el visualizador", icon=":material/open_in_new:", width="stretch",
+                     help=HELP["open_instance"]):
+            row = pdf.iloc[int(picked_row)]
+            chosen = next(b for b in batch if b.instance_id == row["instance_id"])
+            set_instance(chosen.with_cycle_time(int(row["c"])), "del lote", keep_batch=True)
+            st.rerun()
 
 with tab_export:
     c1, c2 = st.columns(2)

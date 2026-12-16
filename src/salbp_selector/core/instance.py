@@ -101,10 +101,13 @@ class Instance:
         cycle_time = int(cycle_time)
         if cycle_time == self.cycle_time:
             return self
-        iid = f"{self.instance_id}-c{cycle_time}" if suffix else self.instance_id
         meta = dict(self.meta)
+        # El identificador se construye siempre desde el de la instancia base, para que al cambiar
+        # de c varias veces no se encadenen sufijos (…-c1200-c1500).
+        base_id = meta.get("base_instance_id", self.instance_id)
+        iid = f"{base_id}-c{cycle_time}" if suffix else base_id
         meta["cycle_time_reference"] = meta.get("cycle_time_reference", self.cycle_time)
-        meta["base_instance_id"] = meta.get("base_instance_id", self.instance_id)
+        meta["base_instance_id"] = base_id
         return Instance(iid, self.n, cycle_time, self.times, self.precedences, meta)
 
     @cached_property
