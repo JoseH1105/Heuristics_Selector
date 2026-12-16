@@ -84,7 +84,8 @@ def test_fraction_ties_are_exact():
 def test_cocktail_is_min(hand_instance):
     res = run_cocktail(hand_instance)
     assert res["K_min"] == min(res["K"].values())
-    assert res["best_rules"] == [r for r in RULE_IDS if res["K"][r] == res["K_min"]]
+    assert res["min_k_rules"] == [r for r in RULE_IDS if res["K"][r] == res["K_min"]]
+    assert res["proven_optimal"] == (res["K_min"] <= max(hand_instance.lb1, hand_instance.lb2))
 
 
 def test_run_with_policy_switching_rules():

@@ -83,6 +83,40 @@ referencia.
 La tolerancia del OS depende del tamaño: ±0,1 para n = 20, ±0,05 entre 21 y 49 tareas y ±0,005 desde
 50 tareas.
 
+**Familias de experimentos.** Desde diciembre de 2026 la unidad normal de generación es la *familia*:
+cada factor queda fijo o varía dentro de un rango, y la celda pasa a ser el caso particular en que todos
+están fijos. Una familia se define en un YAML dentro de
+[`configs/experiments/`](configs/experiments/):
+
+```yaml
+family: E1
+instances: 1000
+n: {range: [20, 50]}          # entero uniforme en el rango
+os: {fixed: 0.6}
+structure: {fixed: mixed}     # o {choice: [mixed, chain, bottleneck], weights: [3, 2, 2]}
+time_dist: {fixed: bm}
+cycle_time:
+  mode: reference             # un grafo, varios tiempos de ciclo
+  reference: 1000
+  values: [1000, 1200, 1500]
+```
+
+Cada factor admite `{fixed: v}`, `{range: [min, max]}` o `{choice: [...], weights: [...]}`. Los factores
+que la familia no fija toman los valores de `configs/generator.yaml`. Los valores fuera de los rangos
+del artículo (OS fuera de 0,2-0,9, o 0,2-0,6 en CH y BN, o parámetros de los tiempos modificados) exigen
+declarar `extension: true`; si no, la familia se rechaza al cargarla.
+
+**Tiempo de ciclo.** Con `mode: reference` (opción A) los tiempos se sortean una sola vez con el c de
+referencia y la instancia se evalúa con todos los `values`: el grafo y los tiempos no cambian, pero sí
+t/c, LB1, LB2 y, con ellos, K. La unidad de evaluación pasa a ser el par (instancia, c). Con
+`mode: generation` (opción B) el ciclo se sortea por instancia y los tiempos se generan en unidades
+absolutas con ese c.
+
+**Número de tareas continuo.** `stages.mode: auto` calcula las etapas con S = 1 + f·OS·(n − 1) para
+cualquier n; `stages.mode: table5` usa la Tabla 5 del artículo, que solo está definida para 20, 50 y 100
+tareas. El rango de grado de los cuellos de botella se interpola entre las anclas del artículo: 4-8 en
+n = 20 y 8-14 desde n = 50.
+
 ### 4. Reproducibilidad
 
 La misma celda con la misma semilla produce siempre la misma instancia, en cualquier equipo. Cada
@@ -171,7 +205,29 @@ streamlit run apps/generator_app.py
 
 ## Uso desde la línea de comandos
 
-Generar muchas instancias de una vez:
+Generar una familia de experimentos:
+
+```powershell
+python -m salbp_selector.gen --experiment configs/experiments/E1_os06_n20-50_bm.yaml --out data/raw/E1/
+python -m salbp_selector.gen --experiment configs/experiments/ --out data/raw/        # todas
+```
+
+Escribe `instances.jsonl.gz` y un `manifest.json` con la definición de la familia, el número de
+instancias, la tasa de rechazo, el resumen de los valores sorteados de cada factor y la huella SHA-256
+del archivo.
+
+Resolver un lote y guardar **todos** los datos del motor (K de las 12 reglas, asignación por estación,
+cargas, tiempo ocioso, LB1, LB2 y, si se pide, el rollout con sus estados de decisión), con una fila por
+par (instancia, tiempo de ciclo):
+
+```powershell
+python -m salbp_selector.dataset --instances data/raw/E1 --out data/perf/E1 --rollout
+```
+
+Deja `performance.jsonl.gz` (registro completo), `performance_summary.csv` (tabla plana),
+`rule_ranking.csv` (K promedio por regla y SBS por grupo) y `performance_manifest.json`.
+
+Generar por celdas, como antes de las familias:
 
 ```powershell
 python -m salbp_selector.gen --core-per-cell 50 --extended 3150 --out data/raw/instances/
@@ -184,6 +240,8 @@ python -m salbp_selector.gen --core-per-cell 50 --extended 3150 --out data/raw/i
 | `--sizes 20 50` | Limita los tamaños |
 | `--master-seed` | Semilla maestra; la misma semilla repite el lote completo |
 | `--format json` | Un archivo `.json` por instancia (por defecto, un `.jsonl.gz` por tamaño y capa) |
+| `--experiment` | Archivos o carpeta de familias; sustituye al modo por celdas |
+| `--instances` | Instancias por familia, si se quiere otro número que el del YAML |
 
 Además de las instancias, escribe `generation_log.json` con la configuración usada, la tasa de rechazo de
 cada celda y la huella SHA-256 de cada archivo.
@@ -195,20 +253,50 @@ reproducibilidad) y obtener un informe en `reports/F2B_validacion_generador.md`:
 python -m salbp_selector.gen.validate --per-cell 100 --extended 2000
 ```
 
+Para comparar el generador y el motor con los conjuntos públicos (Otto et al. 2013 y las 269 instancias
+de Scholl), descargados de assembly-line-balancing.de:
+
+```powershell
+python scripts/prepare_external.py --src "C:/PFG/Datasets" --out data/external
+python scripts/validate_external.py --per-cell 25 --sizes 20 50 100
+python scripts/fit_times.py --max-per-dist 60
+```
+
+Los hallazgos de la última comparación están en
+[`reports/F2C_hallazgos_validacion.txt`](reports/F2C_hallazgos_validacion.txt).
+
 ## Uso desde Python
 
 ```python
-from salbp_selector.gen import CellSpec, generate
+from salbp_selector.gen import CellSpec, FamilySpec, generate, generate_family
 from salbp_selector.core import run_rule, run_cocktail, run_rollout, save_instance
+from salbp_selector.dataset import evaluate_instance
 
+# una celda suelta
 cell = CellSpec(n=50, os_target=0.6, structure="mixed", time_dist="bm")
 inst = generate(cell, seed=1)
 
-run_rule(inst, 1).K             # estaciones con R1
-run_cocktail(inst)["K_min"]     # mejor de las 12 reglas
-run_rollout(inst).K             # rollout
+run_rule(inst, 1).K                 # estaciones con R1
+run_cocktail(inst)["K_min"]         # menor K entre las 12 reglas
+run_cocktail(inst)["min_k_rules"]   # qué reglas lo alcanzan
+run_rollout(inst).K                 # rollout
 save_instance(inst, "mi_instancia.json")
+
+# una familia de experimentos
+fam = FamilySpec.load("configs/experiments/E1_os06_n20-50_bm.yaml")
+for inst in generate_family(fam, master_seed=20261216, instances=10):
+    for rec in evaluate_instance(inst, rollout=False):   # un registro por (instancia, c)
+        rec["K"], rec["stations"], rec["loads"], rec["error"], rec["proven_optimal"]
 ```
+
+### Nada se llama "óptimo"
+
+La menor K entre las 12 reglas **no** es el óptimo del problema: otros métodos pueden dar menos
+estaciones. En el código, los informes y la app se habla de *las reglas que alcanzan el menor K*
+(`min_k_rules`) y de *la mejor regla entre las 12*. Solo se usa "óptimo demostrado"
+(`proven_optimal`) cuando K iguala una cota inferior, máx(LB1, LB2), porque ahí sí está probado.
+La medida con la que se evalúa una elección es el error en estaciones, K_elegida − K_mínimo, que no es
+binario: si varias reglas empatan en el mínimo, todas cuestan 0.
 
 ## Formato de archivo
 
@@ -221,7 +309,8 @@ Las instancias se guardan en JSON:
   "cycle_time": 1000,
   "times": [312, 87, 455],
   "precedences": [[1, 2], [1, 3]],
-  "meta": {"layer": "core", "seed": 918273, "os_target": 0.6, "os": 0.601}
+  "meta": {"layer": "family", "family": "E1", "seed": 918273, "os_target": 0.6, "os": 0.601,
+           "cycle_times": [1000, 1200, 1500], "factor_values": {"n": 50, "os": 0.6}}
 }
 ```
 
